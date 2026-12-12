@@ -1,0 +1,13 @@
+data/raw/
+__MACOSX/
+__pycache__/
+*.pyc
+*.szplt
+*.plt
+*.igs
+*.IGS
+*.stl
+*.STEP
+*.step
+*.pdf
+*.pptx
