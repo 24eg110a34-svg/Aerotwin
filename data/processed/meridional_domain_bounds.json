@@ -1,0 +1,17 @@
+{
+  "domain_type": "meridional_passage",
+  "coord_names": [
+    "x",
+    "r"
+  ],
+  "bounds": {
+    "x": {
+      "min": 247.00003,
+      "max": 258.0
+    },
+    "r": {
+      "min": 12.053736,
+      "max": 15.715928
+    }
+  }
+}
