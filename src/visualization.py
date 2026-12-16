@@ -71,3 +71,79 @@ def plot_normalized_domain(
     fig.savefig(out_path, dpi=180)
     plt.close(fig)
     return out_path
+
+
+def plot_sampled_domain(
+    edges_norm,
+    interior_pts,
+    boundary_by_edge,
+    save_path,
+    polygon_vertices=None,
+    title="DeepXDE Collocation & Boundary Sampling on Normalized Meridional Passage",
+):
+    """Overlay sampled interior and boundary points onto the normalized 2D passage."""
+    edge_colors = {
+        "hub": "#1f77b4",
+        "shroud": "#d62728",
+        "inlet": "#2ca02c",
+        "outlet": "#9467bd",
+    }
+    edge_markers = {
+        "hub": "o",
+        "shroud": "^",
+        "inlet": "s",
+        "outlet": "D",
+    }
+
+    fig, ax = plt.subplots(figsize=(9, 5.5))
+    if polygon_vertices is not None:
+        verts = np.asarray(polygon_vertices)
+        ax.fill(verts[:, 0], verts[:, 1], color="#4c78a8", alpha=0.07)
+
+    for edge_name in ("hub", "shroud", "inlet", "outlet"):
+        pts = np.asarray(edges_norm[edge_name])
+        ax.plot(pts[:, 0], pts[:, 1], color=edge_colors[edge_name], linewidth=1.6, alpha=0.65)
+
+    interior = np.asarray(interior_pts)
+    ax.scatter(
+        interior[:, 0],
+        interior[:, 1],
+        s=10,
+        color="#334155",
+        alpha=0.50,
+        edgecolors="none",
+        label=f"Interior ({len(interior)})",
+        zorder=2,
+    )
+
+    for edge_name in ("hub", "shroud", "inlet", "outlet"):
+        bpts = np.asarray(boundary_by_edge[edge_name])
+        if len(bpts) == 0:
+            continue
+        ax.scatter(
+            bpts[:, 0],
+            bpts[:, 1],
+            s=18,
+            color=edge_colors[edge_name],
+            marker=edge_markers[edge_name],
+            alpha=0.85,
+            edgecolors="white",
+            linewidths=0.35,
+            label=f"{edge_name.capitalize()} boundary ({len(bpts)})",
+            zorder=3,
+        )
+
+    ax.set_xlim(-0.06, 1.06)
+    ax.set_ylim(-0.10, 1.12)
+    ax.set_title(title)
+    ax.set_xlabel("x_norm [0, 1]")
+    ax.set_ylabel("r_norm [0, 1]")
+    ax.grid(alpha=0.3)
+    ax.legend(loc="upper left", ncol=2, fontsize=8.5, framealpha=0.92)
+
+    out_path = Path(save_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=180)
+    plt.close(fig)
+    return out_path

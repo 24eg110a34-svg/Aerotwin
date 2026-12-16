@@ -11,6 +11,12 @@
 - **Coordinate Normalization (`CoordinateScaler`)**: Scaled `(x, r)` into `[0, 1]^2` and saved physical min/max bounds (`x: [247.00003, 258.0]`, `r: [12.053736, 15.715928]`) to `data/processed/meridional_domain_bounds.json` for converting predictions back to physical units (`0.000e+00` round-trip error).
 - **Checkpoint Plot (`src/visualization.py`)**: Generated `data/processed/normalized_meridional_domain.png` showing the normalized `[0, 1]^2` fluid domain with clearly separated hub, shroud, inlet, and outlet edges.
 
+### 16-12-2026
+
+- **Spatial & Space-Time Domain (`src/geometry_domain.py`)**: Built closed 2D passage geometry via `PassagePolygon` (`dde.geometry.Polygon` subclass fixing multi-segment stepping in `random_boundary_points` for dense wall curves) and added `to_deepxde_spacetime` (`dde.geometry.TimeDomain` + `GeometryXTime`) for unsteady flow.
+- **Point Sampling Verification (`sample_and_verify`)**: Sampled and verified `1,200` interior points (`random_points`, all inside) and `600` boundary points (`random_boundary_points`, `186` hub / `176` shroud / `111` inlet / `127` outlet, `2.644e-08` max edge distance), plus `GeometryXTime` space-time sampling (`(200, 3)` interior, `(100, 3)` boundary).
+- **Sampling Overlay Checkpoint (`src/visualization.py`)**: Generated `data/processed/sampled_meridional_domain.png` confirming interior collocation points stay inside the passage and boundary points align cleanly with hub, shroud, inlet, and outlet.
+
 ## Quick Commands
 
 ```powershell
@@ -30,3 +36,4 @@ python -m src.geometry_domain
 - `src/visualization.py` — Blade and normalized domain plotting helpers
 - `data/processed/meridional_domain_bounds.json` — Saved physical coordinate bounds
 - `data/processed/normalized_meridional_domain.png` — Normalized domain checkpoint plot
+- `data/processed/sampled_meridional_domain.png` — Interior & boundary point sampling overlay checkpoint plot
