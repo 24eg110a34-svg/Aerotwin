@@ -1,0 +1,105 @@
+{
+  "week": 1,
+  "pinn_temperature_training_ready": false,
+  "checks": {
+    "geometry_xyz_coordinates_ready": true,
+    "time_coordinate_t_ready": false,
+    "temperature_target_T_ready": false
+  },
+  "dataset_schema": {
+    "geometry_file": "data/processed/hpt_geometry_xyz.csv",
+    "input_features": [
+      "x",
+      "y",
+      "z",
+      "t"
+    ],
+    "target_fields": [
+      "T"
+    ],
+    "units": {
+      "x": "inch",
+      "y": "inch",
+      "z": "inch",
+      "t": "s",
+      "T": "K"
+    },
+    "present_fields": [
+      "x",
+      "y",
+      "z"
+    ],
+    "missing_fields": [
+      "t",
+      "T"
+    ],
+    "reason_not_ready": "Geometry is mapped to 3D Cartesian x, y, z. No transient time samples (t) and no temperature labels (T) are present in data/processed. Keep training_ready False until real CFD/experimental T data are extracted."
+  },
+  "coordinate_mapping": {
+    "source_columns": [
+      "x",
+      "rtheta",
+      "r"
+    ],
+    "target_columns": [
+      "x",
+      "y",
+      "z"
+    ],
+    "units": "inch",
+    "theta_units": "rad",
+    "source_interpretation": "rtheta is the unwrapped circumferential arc length r*theta [inch], not an angle. Example: at r = 12.731 in, the rotor rtheta span is about 1.07 in for an axial chord of about 1.13 in.",
+    "formula": {
+      "theta_rad": "rtheta / r",
+      "x": "x",
+      "y": "r * cos(theta_rad)",
+      "z": "r * sin(theta_rad)"
+    },
+    "rows_mapped": 18981,
+    "bounds_inch": {
+      "x": [
+        248.258,
+        255.81
+      ],
+      "y": [
+        12.077480859866847,
+        15.014999976166633
+      ],
+      "z": [
+        -2.425507868336714,
+        0.48392318332254297
+      ]
+    }
+  },
+  "temperature_source": {
+    "raw_surface_files": [
+      "data/raw/EEE-HPT-2_Stage/ads_results/EEE-HPT-0-SURFDATA.plt",
+      "data/raw/EEE-HPT-2_Stage/ads_results/EEE-HPT-1-SURFDATA.plt",
+      "data/raw/EEE-HPT-2_Stage/ads_results/EEE-HPT-2-SURFDATA.plt",
+      "data/raw/EEE-HPT-2_Stage/ads_results/EEE-HPT-3-SURFDATA.plt"
+    ],
+    "variables_detected": [
+      "StaticPressure[kPa]",
+      "StaticTemperature[K]",
+      "HeatFlux[Kcal/M^2/H]",
+      "WallTemperature[K]",
+      "SkinFrictionSkinFriction-XSkinFriction-YSkinFriction-ZArea-X[mm^2]",
+      "Area-Y[mm^2]",
+      "Area-Z[mm^2]",
+      "WallVelocity-X[m/s]",
+      "WallVelocity-Y[m/s]",
+      "WallVelocity-Z[m/s]"
+    ],
+    "temperature_variables_detected": [
+      "StaticTemperature[K]",
+      "WallTemperature[K]"
+    ],
+    "extracted_to_processed": false,
+    "note": "Real temperature fields exist in the raw Tecplot surface files, but no parser has extracted them into data/processed yet. They are the correct source for T; do not use synthetic labels."
+  },
+  "next_steps": [
+    "Extract Static Temperature[K] and Wall Temperature[K] (with X, Y, Z in meters) from data/raw/EEE-HPT-2_Stage/ads_results/EEE-HPT-*-SURFDATA.plt.",
+    "Add real transient time levels t [s]. If only steady CFD exists, document steady-state assumptions before any transient PINN training.",
+    "Re-run python -m src.schema_mapping to refresh week1_report.json."
+  ]
+}

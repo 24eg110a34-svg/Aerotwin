@@ -7,7 +7,11 @@ __pycache__/
 *.igs
 *.IGS
 *.stl
+!viewer/public/hpt.stl
 *.STEP
 *.step
 *.pdf
 *.pptx
+.venv/
+viewer/node_modules/
+viewer/dist/
