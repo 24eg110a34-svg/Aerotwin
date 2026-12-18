@@ -17,6 +17,12 @@
 - **Point Sampling Verification (`sample_and_verify`)**: Sampled and verified `1,200` interior points (`random_points`, all inside) and `600` boundary points (`random_boundary_points`, `186` hub / `176` shroud / `111` inlet / `127` outlet, `2.644e-08` max edge distance), plus `GeometryXTime` space-time sampling (`(200, 3)` interior, `(100, 3)` boundary).
 - **Sampling Overlay Checkpoint (`src/visualization.py`)**: Generated `data/processed/sampled_meridional_domain.png` confirming interior collocation points stay inside the passage and boundary points align cleanly with hub, shroud, inlet, and outlet.
 
+### 18-12-2026
+
+- **Physics Equations (`src/pinn_model.py`)**: Implemented steady 2D incompressible Navier–Stokes residuals (`continuity`, `x_momentum`, `r_momentum`, plus optional `axisymmetric` terms) via `dde.grad.jacobian` and `dde.grad.hessian` in `make_navier_stokes_pde`.
+- **Non-Dimensionalization (`FlowConfig`)**: Parameterized viscosity via Reynolds number (`Re = 100.0`) and chain-rule coordinate scaling from `CoordinateScaler` (`L_ref = sqrt(x_span * r_span)`), keeping all residual terms around `10^0`.
+- **Residual Checkpoint (`verify_residual_checkpoint`)**: Verified on a `(64, 2)` dummy tensor (3 residual arrays, shape `(64, 1)`, zero NaNs/Infs, RMS `4.93e-02` to `4.90e-01`) and ran a 5-step DeepXDE `PassagePolygon` + `dde.data.PDE` training smoke test.
+
 ## Quick Commands
 
 ```powershell
@@ -26,6 +32,9 @@ python src/verify_deepxde.py
 # 2. Normalize domain, save bounds, and generate checkpoint plot
 $env:DDE_BACKEND="pytorch"
 python -m src.geometry_domain
+
+# 3. Verify non-dimensional Navier-Stokes PDE residuals and DeepXDE model smoke test
+python -m src.pinn_model
 ```
 
 ## Key Files
@@ -33,6 +42,7 @@ python -m src.geometry_domain
 - `src/data_inspection.py`, `src/data_preprocessing.py` — CFD file discovery and geometry CSV cleaning
 - `src/verify_deepxde.py` — 20-line DeepXDE sanity check
 - `src/geometry_domain.py` — Meridional domain loader, `[0, 1]^2` `CoordinateScaler`, and DeepXDE polygon builder
+- `src/pinn_model.py` — Non-dimensional steady 2D Navier–Stokes PDE residual and FNN checkpoint
 - `src/visualization.py` — Blade and normalized domain plotting helpers
 - `data/processed/meridional_domain_bounds.json` — Saved physical coordinate bounds
 - `data/processed/normalized_meridional_domain.png` — Normalized domain checkpoint plot

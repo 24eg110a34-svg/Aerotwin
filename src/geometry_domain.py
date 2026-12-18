@@ -193,7 +193,7 @@ class MeridionalDomain:
                         l0, l1 = l1, l1 + self.diagonals[i, i + 1]
                         v = (self.vertices[i + 1] - self.vertices[i]) / self.diagonals[i, i + 1]
                     pts.append((length - l0) * v + self.vertices[i])
-                return np.vstack(pts)
+                return np.vstack(pts).astype(dde.config.real(np), copy=False)
 
         return PassagePolygon(self.polygon_vertices(normalized=normalized))
 
