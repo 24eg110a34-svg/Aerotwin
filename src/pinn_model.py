@@ -11,7 +11,7 @@ import deepxde as dde
 import numpy as np
 import torch
 
-from src.geometry_domain import CoordinateScaler, build_meridional_domain
+from src.geometry_domain import CoordinateScaler, MeridionalDomain, build_meridional_domain
 
 
 @dataclass(frozen=True)
@@ -116,7 +116,65 @@ def make_navier_stokes_pde(config: FlowConfig) -> Callable[[torch.Tensor, torch.
     return pde
 
 
-def build_pinn_net(hidden_layers: int = 3, width: int = 32) -> dde.nn.FNN:
+def build_boundary_conditions(domain: MeridionalDomain, edge_tol: float = 1e-5) -> tuple[object, dict[str, object], list]:
+    """Construct DeepXDE polygon and Dirichlet BCs for inlet, hub/shroud walls, and outlet."""
+    geom = domain.to_deepxde_polygon(normalized=True)
+    edges = domain.edges_normalized
+    inlet_x_max = float(edges["inlet"][:, 0].max())
+    outlet_x_min = float(edges["outlet"][:, 0].min())
+    inlet_r_min = float(edges["inlet"][:, 1].min())
+    inlet_r_max = float(edges["inlet"][:, 1].max())
+    inlet_r_span = max(inlet_r_max - inlet_r_min, 1e-12)
+
+    def on_inlet(x, on_b):
+        return bool(on_b and x[0] <= inlet_x_max + edge_tol)
+
+    def on_outlet(x, on_b):
+        return bool(on_b and x[0] >= outlet_x_min - edge_tol)
+
+    def on_wall(x, on_b):
+        return bool(on_b and (x[0] > inlet_x_max + edge_tol) and (x[0] < outlet_x_min - edge_tol))
+
+    def inlet_ux_profile(x):
+        s = np.clip((x[:, 1:2] - inlet_r_min) / inlet_r_span, 0.0, 1.0)
+        return (4.0 * s * (1.0 - s)).astype(dde.config.real(np), copy=False)
+
+    def zero_value(x):
+        return np.zeros((len(x), 1), dtype=dde.config.real(np))
+
+    bcs = [
+        dde.icbc.DirichletBC(geom, inlet_ux_profile, on_inlet, component=0),
+        dde.icbc.DirichletBC(geom, zero_value, on_inlet, component=1),
+        dde.icbc.DirichletBC(geom, zero_value, on_wall, component=0),
+        dde.icbc.DirichletBC(geom, zero_value, on_wall, component=1),
+        dde.icbc.DirichletBC(geom, zero_value, on_outlet, component=2),
+    ]
+    predicates = {"inlet": on_inlet, "wall": on_wall, "outlet": on_outlet}
+    return geom, predicates, bcs
+
+
+def build_pinn_data(
+    domain: MeridionalDomain,
+    pde_fn: Callable[[torch.Tensor, torch.Tensor], list[torch.Tensor]],
+    num_domain: int = 300,
+    num_boundary: int = 160,
+    num_test: int = 120,
+    edge_tol: float = 1e-5,
+) -> tuple[object, dict[str, object], list, dde.data.PDE]:
+    """Assemble PassagePolygon, boundary conditions, and PDE residual into dde.data.PDE."""
+    geom, predicates, bcs = build_boundary_conditions(domain, edge_tol=edge_tol)
+    data = dde.data.PDE(
+        geom,
+        pde_fn,
+        bcs,
+        num_domain=num_domain,
+        num_boundary=num_boundary,
+        num_test=num_test,
+    )
+    return geom, predicates, bcs, data
+
+
+def build_pinn_net(hidden_layers: int = 4, width: int = 50) -> dde.nn.FNN:
     """Construct an FNN mapping (x_norm, r_norm) -> (u_x, u_r, p)."""
     layer_sizes = [2] + [width] * hidden_layers + [3]
     return dde.nn.FNN(layer_sizes, "tanh", "Glorot normal")

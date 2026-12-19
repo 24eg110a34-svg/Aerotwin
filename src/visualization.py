@@ -147,3 +147,79 @@ def plot_sampled_domain(
     fig.savefig(out_path, dpi=180)
     plt.close(fig)
     return out_path
+
+
+def plot_loss_history(losshistory, save_path, title="PINN Baseline Training Loss History"):
+    """Plot total, PDE residual, and BC losses over training iterations."""
+    steps = np.asarray(losshistory.steps, dtype=float)
+    train_losses = np.asarray(losshistory.loss_train, dtype=float)
+    test_losses = np.asarray(losshistory.loss_test, dtype=float)
+
+    pde_train = train_losses[:, :3].sum(axis=1)
+    bc_train = train_losses[:, 3:].sum(axis=1)
+    total_train = train_losses.sum(axis=1)
+    total_test = test_losses.sum(axis=1)
+
+    fig, ax = plt.subplots(figsize=(8.5, 5))
+    ax.semilogy(steps, total_train, label="Total train loss", linewidth=2.2, color="#1f77b4")
+    ax.semilogy(steps, total_test, label="Total test loss", linewidth=1.8, linestyle="--", color="#ff7f0e")
+    ax.semilogy(steps, pde_train, label="PDE residual sum (3 eqs)", linewidth=1.6, color="#2ca02c")
+    ax.semilogy(steps, bc_train, label="BC loss sum (5 BCs)", linewidth=1.6, color="#d62728")
+    ax.set_title(title)
+    ax.set_xlabel("Iteration")
+    ax.set_ylabel("Loss (log scale)")
+    ax.grid(alpha=0.3, which="both")
+    ax.legend(framealpha=0.92)
+
+    out_path = Path(save_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=180)
+    plt.close(fig)
+    return out_path
+
+
+def plot_flow_field(domain, model, save_path, nx=140, ny=70):
+    """Predict (u_x, u_r, p) over the passage and plot in physical (x, r) coordinates."""
+    from matplotlib.path import Path as MplPath
+
+    verts_norm = domain.polygon_vertices(normalized=True)
+    poly_path = MplPath(verts_norm)
+
+    xs = np.linspace(0.0, 1.0, nx)
+    rs = np.linspace(0.0, 1.0, ny)
+    xx_n, rr_n = np.meshgrid(xs, rs)
+    grid_norm = np.column_stack([xx_n.ravel(), rr_n.ravel()])
+    inside_mask = poly_path.contains_points(grid_norm)
+
+    preds = np.full((grid_norm.shape[0], 3), np.nan, dtype=np.float64)
+    if np.any(inside_mask):
+        preds[inside_mask] = model.predict(grid_norm[inside_mask].astype(np.float32))
+
+    grid_phys = domain.scaler.to_physical(grid_norm)
+    xx_p = grid_phys[:, 0].reshape(ny, nx)
+    rr_p = grid_phys[:, 1].reshape(ny, nx)
+    verts_phys = domain.polygon_vertices(normalized=False)
+    closed_verts = np.vstack([verts_phys, verts_phys[0]])
+
+    titles = ("Dimensionless u_x", "Dimensionless u_r", "Dimensionless p")
+    cmaps = ("viridis", "coolwarm", "plasma")
+    fig, axes = plt.subplots(3, 1, figsize=(9, 9.5), sharex=True, sharey=True)
+    for idx, (ax, field_title, cmap) in enumerate(zip(axes, titles, cmaps)):
+        field = preds[:, idx].reshape(ny, nx)
+        contour = ax.contourf(xx_p, rr_p, field, levels=32, cmap=cmap)
+        ax.plot(closed_verts[:, 0], closed_verts[:, 1], color="black", linewidth=1.1)
+        ax.set_title(field_title)
+        ax.set_ylabel("r (physical)")
+        ax.grid(alpha=0.2)
+        fig.colorbar(contour, ax=ax, pad=0.02)
+
+    axes[-1].set_xlabel("x (physical)")
+    fig.suptitle("Baseline Meridional PINN Prediction (Physical Coordinates)", y=0.995)
+
+    out_path = Path(save_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=180)
+    plt.close(fig)
+    return out_path

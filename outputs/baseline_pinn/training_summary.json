@@ -1,0 +1,100 @@
+{
+  "backend": "pytorch",
+  "device": "cpu",
+  "threads": 1,
+  "architecture": {
+    "layer_sizes": [2, 50, 50, 50, 50, 3],
+    "activation": "tanh",
+    "initializer": "Glorot normal"
+  },
+  "training": {
+    "optimizer": "adam",
+    "learning_rate": 0.001,
+    "iterations": 5000,
+    "reynolds": 100.0,
+    "axisymmetric": false,
+    "num_domain": 200,
+    "num_boundary": 100,
+    "num_test": 80,
+    "bc_anchor_counts": {
+      "inlet": 38,
+      "wall": 118,
+      "outlet": 22
+    },
+    "seed": 42
+  },
+  "timing": {
+    "compile_seconds": 23.252897,
+    "train_seconds": 1128.245551,
+    "seconds_per_1k_steps": 225.6491102,
+    "interval_records": [
+      {"step": 1000, "chunk_seconds": 238.11, "seconds_per_1k": 238.11, "elapsed_seconds": 238.11},
+      {"step": 2000, "chunk_seconds": 250.88, "seconds_per_1k": 250.88, "elapsed_seconds": 488.99},
+      {"step": 3000, "chunk_seconds": 193.45, "seconds_per_1k": 193.45, "elapsed_seconds": 682.44},
+      {"step": 4000, "chunk_seconds": 184.45, "seconds_per_1k": 184.45, "elapsed_seconds": 866.89},
+      {"step": 5000, "chunk_seconds": 261.14, "seconds_per_1k": 261.14, "elapsed_seconds": 1128.03}
+    ]
+  },
+  "loss_labels": [
+    "continuity",
+    "x_momentum",
+    "r_momentum",
+    "inlet_ux",
+    "inlet_ur",
+    "wall_ux",
+    "wall_ur",
+    "outlet_p"
+  ],
+  "nan_detected": false,
+  "initial_loss_train": [
+    2.8349513188004494e-02,
+    1.4822961762547493e-02,
+    2.8325363527983427e-03,
+    4.8759204149246216e-01,
+    5.9655499644577503e-03,
+    1.3857021927833557e-02,
+    2.5457730516791344e-02,
+    4.3404553085565567e-02
+  ],
+  "final_loss_train": [
+    1.0092627489939332e-03,
+    9.1294856974855065e-04,
+    2.6300124591216445e-04,
+    1.2332884361967444e-03,
+    4.1308283107355237e-04,
+    4.6650641597807407e-03,
+    1.2467456981539726e-02,
+    9.7640338481141953e-07
+  ],
+  "final_total_train": 0.02096508137664031,
+  "final_loss_test": [
+    2.5227065198123455e-03,
+    1.5409762272611260e-03,
+    6.9451250601559877e-04,
+    1.2332884361967444e-03,
+    4.1308283107355237e-04,
+    4.6650641597807407e-03,
+    1.2467456981539726e-02,
+    9.7643385288392892e-07
+  ],
+  "final_total_test": 0.023538064095230033,
+  "best_step": 5000,
+  "best_total_train": 0.02096508137664031,
+  "best_total_test": 0.023538064095230033,
+  "outputs": {
+    "loss_dat": "outputs\\baseline_pinn\\loss.dat",
+    "train_dat": "outputs\\baseline_pinn\\train.dat",
+    "test_dat": "outputs\\baseline_pinn\\test.dat",
+    "loss_plot": "outputs\\baseline_pinn\\loss_history.png",
+    "flow_plot": "outputs\\baseline_pinn\\flow_field.png",
+    "final_checkpoint": "outputs\\baseline_pinn\\checkpoints\\pinn_final-5000.pt",
+    "checkpoint_files": [
+      "outputs\\baseline_pinn\\checkpoints\\pinn_ckpt-1000.pt",
+      "outputs\\baseline_pinn\\checkpoints\\pinn_ckpt-2000.pt",
+      "outputs\\baseline_pinn\\checkpoints\\pinn_ckpt-3000.pt",
+      "outputs\\baseline_pinn\\checkpoints\\pinn_ckpt-4000.pt",
+      "outputs\\baseline_pinn\\checkpoints\\pinn_ckpt-5000.pt",
+      "outputs\\baseline_pinn\\checkpoints\\pinn_final-5000.pt"
+    ]
+  }
+}
