@@ -1,60 +1,151 @@
-# AeroTwin
+# Project AeroTwin — DeepXDE Heat Transfer Modeling & IC/BC Parameter Tuning
 
-2D Physics-Informed Neural Network (PINN) prototype for High-Pressure Turbine (HPT) flow geometry using **DeepXDE** (PyTorch backend).
+## 1. DeepXDE Task Scope
+This module implements a **Physics-Informed Neural Network (PINN)** using **DeepXDE** to solve transient 2D/3D heat conduction across a turbine blade cross-section while performing **inverse parameter estimation (tuning)** using Initial Conditions (IC), Boundary Conditions (BC), and sparse sensor observations.
 
-## Summary of Progress
+---
 
-### 14-12-2026
+## 2. Governing PDE & Tunable Parameters
 
-- **DeepXDE Setup (`src/verify_deepxde.py`)**: Installed `deepxde==1.15.1` with PyTorch (`2.6.0+cpu` on CPU) and verified PDE autograd + training with a 20-line 1D Poisson sanity check.
-- **2D Domain Locked (`src/geometry_domain.py`)**: Selected the 2D meridional `(x, r)` passage from `data/processed/hub_geometry.csv` (1,000 pts) and `data/processed/shroud_geometry.csv` (100 pts), separating the boundary into **hub**, **shroud**, **inlet**, and **outlet** edges and building a `deepxde.geometry.Polygon`.
-- **Coordinate Normalization (`CoordinateScaler`)**: Scaled `(x, r)` into `[0, 1]^2` and saved physical min/max bounds (`x: [247.00003, 258.0]`, `r: [12.053736, 15.715928]`) to `data/processed/meridional_domain_bounds.json` for converting predictions back to physical units (`0.000e+00` round-trip error).
-- **Checkpoint Plot (`src/visualization.py`)**: Generated `data/processed/normalizl̥ed_meridional_domain.png` showing the normalized `[0, 1]^2` fluid domain with clearly separated hub, shroud, inlet, and outlet edges.
+### 2.1 Transient Heat Conduction Equation
+\[\rho c_p \frac{\partial T}{\partial t} = k \left( \frac{\partial^2 T}{\partial x^2} + \frac{\partial^2 T}{\partial y^2} \right)\]
 
-### 16-12-2026
+### 2.2 Learnable / Tunable Physical Parameters (`dde.Variable`)
+In inverse mode, unknown thermal parameters are declared as trainable variables optimized alongside network weights:
+* **k (`thermal_conductivity`):** Effective blade alloy / Thermal Barrier Coating (TBC) conductivity (\(\text{W/(m}\cdot\text{K)}\)).
+* **\(h_{\text{gas}}\) (`h_outer`):** Convective heat transfer coefficient along the hot combustion gas airfoil surface (\(\text{W/(m}^2\cdot\text{K)}\)).
+* **\(h_{\text{cool}}\) (`h_inner`):** Convective heat transfer coefficient inside internal cooling channels (\(\text{W/(m}^2\cdot\text{K)}\)).
 
-- **Spatial & Space-Time Domain (`src/geometry_domain.py`)**: Built closed 2D passage geometry via `PassagePolygon` (`dde.geometry.Polygon` subclass fixing multi-segment stepping in `random_boundary_points` for dense wall curves) and added `to_deepxde_spacetime` (`dde.geometry.TimeDomain` + `GeometryXTime`) for unsteady flow.
-- **Point Sampling Verification (`sample_and_verify`)**: Sampled and verified `1,200` interior points (`random_points`, all inside) and `600` boundary points (`random_boundary_points`, `186` hub / `176` shroud / `111` inlet / `127` outlet, `2.644e-08` max edge distance), plus `GeometryXTime` space-time sampling (`(200, 3)` interior, `(100, 3)` boundary).
-- **Sampling Overlay Checkpoint (`src/visualization.py`)**: Generated `data/processed/sampled_meridional_domain.png` confirming interior collocation points stay inside the passage and boundary points align cleanly with hub, shroud, inlet, and outlet.
+---
 
-### 18-12-2026
+## 3. IC/BC & Sensor Input Definitions
 
-- **Physics Equations (`src/pinn_model.py`)**: Implemented steady 2D incompressible Navier–Stokes residuals (`continuity`, `x_momentum`, `r_momentum`, plus optional `axisymmetric` terms) via `dde.grad.jacobian` and `dde.grad.hessian` in `make_navier_stokes_pde`.
-- **Non-Dimensionalization (`FlowConfig`)**: Parameterized viscosity via Reynolds number (`Re = 100.0`) and chain-rule coordinate scaling from `CoordinateScaler` (`L_ref = sqrt(x_span * r_span)`), keeping all residual terms around `10^0`.
-- **Residual Checkpoint (`verify_residual_checkpoint`)**: Verified on a `(64, 2)` dummy tensor (3 residual arrays, shape `(64, 1)`, zero NaNs/Infs, RMS `4.93e-02` to `4.90e-01`) and ran a 5-step DeepXDE `PassagePolygon` + `dde.data.PDE` training smoke test.
+### 3.1 Spatiotemporal Geometry (`GeometryXTime`)
+* **Spatial Domain (Ω):** `dde.geometry.CSGDifference` subtracting internal cooling hole circles (`dde.geometry.Disk`) from the outer blade airfoil polygon (`dde.geometry.Polygon`).
+* **Time Domain (\([0, t_{\text{max}}]\)):** `dde.geometry.TimeDomain(0.0, T_max)`.
+* **Combined Domain:** `geomtime = dde.geometry.GeometryXTime(blade_geom, timedomain)`.
 
-### 19-12-2026
+### 3.2 Boundary Conditions (`dde.icbc.RobinBC` & `DirichletBC`)
+* **Outer Airfoil Surface (Hot Gas Convection — Robin BC):**
+  \[-k \frac{\partial T}{\partial n} = h_{\text{gas}} (T - T_{\text{gas}})\]
+  Implemented via `dde.icbc.RobinBC(geomtime, lambda x, T: -(h_gas / k) * (T - T_gas), boundary_outer)`.
+* **Internal Cooling Channels (Film/Impingement Cooling — Robin BC):**
+  \[-k \frac{\partial T}{\partial n} = h_{\text{cool}} (T - T_{\text{cool}})\]
+  Implemented via `dde.icbc.RobinBC(geomtime, lambda x, T: -(h_cool / k) * (T - T_cool), boundary_cooling)`.
+* **Blade Root / Hub Interface (Fixed Temperature — Dirichlet BC):**
+  \[T(x, y, t) = T_{\text{hub}}\]
+  Implemented via `dde.icbc.DirichletBC(geomtime, lambda x: T_hub, boundary_hub)`.
 
-- **Full Model Wired (`src/pinn_model.py`, `src/train_pinn.py`)**: Combined `PassagePolygon`, steady 2D non-dimensional Navier–Stokes PDE (`Re = 100.0`), and 5 Dirichlet BCs (`inlet_ux` parabolic peak `1.0`, `inlet_ur = 0`, no-slip `wall_ux = wall_ur = 0`, `outlet_p = 0`) into `dde.data.PDE` with `FNN([2, 50, 50, 50, 50, 3], "tanh", "Glorot normal")`.
-- **5,000-Iteration Adam Baseline (`lr=1e-3`)**: Completed cleanly on CPU (`torch.set_num_threads(1)`, `num_domain=200`, `num_boundary=100`, `num_test=80`) with zero NaNs/Infs; total train loss dropped from `6.22e-01` to `2.10e-02` (test `2.35e-02`) in `1128.25 s` (`225.65 s` per 1,000 steps).
-- **Checkpoints & Outputs (`outputs/baseline_pinn/`)**: Saved checkpoints every 1,000 steps (`pinn_ckpt-1000.pt`..`pinn_ckpt-5000.pt`, `pinn_final-5000.pt`), DeepXDE logs (`loss.dat`, `train.dat`, `test.dat`), `training_summary.json`, `loss_history.png`, and `flow_field.png`.
+### 3.3 Initial Condition (`dde.icbc.IC`)
+* **Uniform or Pre-heated Startup State (t = 0):**
+  \[T(x, y, 0) = T_0(x, y)\]
+  Implemented via `dde.icbc.IC(geomtime, lambda x: T_init, lambda _, on_initial: on_initial)`.
 
-## Quick Commands
+### 3.4 Sparse Sensor Observations (`dde.icbc.PointSetBC`)
+* **Thermocouple / IR Calibration Points:**
+  Enforces agreement with measured sensor data \((x_i, y_i, t_i, T_{\text{obs}, i})\) to drive inverse parameter tuning:
+  `observe_T = dde.icbc.PointSetBC(sensor_xyt, sensor_T, component=0)`
 
-```powershell
-# 1. Verify DeepXDE + PyTorch backend
-python src/verify_deepxde.py
+---
 
-# 2. Normalize domain, save bounds, and generate checkpoint plot
-$env:DDE_BACKEND="pytorch"
-python -m src.geometry_domain
+## 4. DeepXDE Implementation & Parameter Tuning Workflow
 
-# 3. Verify non-dimensional Navier-Stokes PDE residuals and DeepXDE model smoke test
-python -m src.pinn_model
+```python
+import deepxde as dde
+import numpy as np
 
-# 4. Run 5,000-iteration baseline PINN training (Adam, lr=1e-3)
-python -u -m src.train_pinn --iterations 5000 --lr 1e-3 --num-domain 200 --num-boundary 100 --num-test 80 --threads 1
+# 1. Define trainable parameters (initial guesses)
+k = dde.Variable(15.0)        # W/(m·K)
+h_gas = dde.Variable(1200.0)  # W/(m²·K)
+h_cool = dde.Variable(800.0)  # W/(m²·K)
+
+rho = 8200.0  # kg/m³ (e.g., Inconel 718)
+cp = 435.0    # J/(kg·K)
+T_gas = 1400.0
+T_cool = 600.0
+T_init = 300.0
+
+# 2. Define transient heat PDE residual
+def heat_pde(x, T):
+    dT_t = dde.grad.jacobian(T, x, i=0, j=2)
+    dT_xx = dde.grad.hessian(T, x, i=0, j=0)
+    dT_yy = dde.grad.hessian(T, x, i=1, j=1)
+    return rho * cp * dT_t - k * (dT_xx + dT_yy)
+
+# 3. Geometry & Time Domain (placeholder polygon + cooling hole)
+airfoil = dde.geometry.Polygon([[0.0, 0.0], [0.1, 0.02], [0.1, -0.02]])
+cooling_hole = dde.geometry.Disk([0.04, 0.0], 0.008)
+blade_geom = dde.geometry.CSGDifference(airfoil, cooling_hole)
+timedomain = dde.geometry.TimeDomain(0.0, 10.0)
+geomtime = dde.geometry.GeometryXTime(blade_geom, timedomain)
+
+# 4. Boundary selectors
+def on_outer(x, on_boundary):
+    return on_boundary and airfoil.on_boundary(x[:2])
+
+def on_cooling(x, on_boundary):
+    return on_boundary and cooling_hole.on_boundary(x[:2])
+
+# 5. IC, BCs, and Sparse Sensor PointSetBC
+ic = dde.icbc.IC(geomtime, lambda x: T_init, lambda _, on_initial: on_initial)
+bc_outer = dde.icbc.RobinBC(
+    geomtime, lambda x, T: -(h_gas / k) * (T - T_gas), on_outer
+)
+bc_cool = dde.icbc.RobinBC(
+    geomtime, lambda x, T: -(h_cool / k) * (T - T_cool), on_cooling
+)
+
+# Example sparse sensor array: columns [x, y, t] and [T_measured]
+# sensor_xyt = np.array(...)
+# sensor_T = np.array(...)
+# observe_T = dde.icbc.PointSetBC(sensor_xyt, sensor_T, component=0)
+
+# 6. Assemble TimePDE problem
+data = dde.data.TimePDE(
+    geomtime,
+    heat_pde,
+    [ic, bc_outer, bc_cool],  # Append observe_T when sensor data is loaded
+    num_domain=4000,
+    num_boundary=800,
+    num_initial=400,
+)
+
+# 7. Network architecture (Fourier features / Tanh MLP)
+net = dde.nn.FNN([3] + [64] * 4 +, "tanh", "Glorot normal")
+model = dde.Model(data, net)
+
+# 8. Two-stage optimization & parameter tracking
+variable_logger = dde.callbacks.VariableValue(
+    [k, h_gas, h_cool], period=500, filename="tuned_params.dat"
+)
+
+# Stage 1: Adam with loss weights balancing PDE, IC, BCs, and Sensor data
+loss_weights = [1.0, 10.0, 1.0, 1.0]
+model.compile(
+    "adam",
+    lr=1e-3,
+    loss_weights=loss_weights,
+    external_trainable_variables=[k, h_gas, h_cool],
+)
+model.train(iterations=10000, callbacks=[variable_logger])
+
+# Stage 2: L-BFGS fine-tuning for high-precision convergence
+model.compile(
+    "L-BFGS",
+    loss_weights=loss_weights,
+    external_trainable_variables=[k, h_gas, h_cool],
+)
+losshistory, train_state = model.train(callbacks=[variable_logger])
 ```
 
-## Key Files
+---
 
-- `src/data_inspection.py`, `src/data_preprocessing.py` — CFD file discovery and geometry CSV cleaning
-- `src/verify_deepxde.py` — 20-line DeepXDE sanity check
-- `src/geometry_domain.py` — Meridional domain loader, `[0, 1]^2` `CoordinateScaler`, and DeepXDE polygon builder
-- `src/pinn_model.py` — Non-dimensional steady 2D Navier–Stokes PDE residual, BCs, and FNN builders
-- `src/train_pinn.py` — End-to-end Adam training script with checkpointing, timing, and summary/plot export
-- `src/visualization.py` — Blade, domain, sampling, loss history, and flow-field plotting helpers
-- `outputs/baseline_pinn/` — 5,000-step baseline checkpoints, `loss.dat`/`train.dat`/`test.dat`, `training_summary.json`, and plots
-- `data/processed/meridional_domain_bounds.json` — Saved physical coordinate bounds
-- `data/processed/normalized_meridional_domain.png` — Normalized domain checkpoint plot
-- `data/processed/sampled_meridional_domain.png` — Interior & boundary point sampling overlay checkpoint plot
+## 5. Parameter & Hyperparameter Tuning Strategy
+
+| Tuning Lever | Configuration / Method | Purpose in Turbine Heat Transfer |
+| :--- | :--- | :--- |
+| **Loss Weights ($w_i$)** | `[w_pde, w_ic, w_bc_outer, w_bc_cool, w_sensor]` | Prevents stiff convective Robin BCs or large temperature scales ($300\text{ K} - 1400\text{ K}$) from dominating PDE residuals. |
+| **Non-Dimensionalization** | Scale $T^* = \frac{T - T_{\text{cool}}}{T_{\text{gas}} - T_{\text{cool}}} \in [0, 1]$ | Stabilizes gradients and accelerates convergence of `dde.Variable` parameters ($k, h_{\text{gas}}, h_{\text{cool}}$). |
+| **Collocation Sampling** | Residual-based Adaptive Refinement (`RAR`) | Concentrates training points near steep thermal gradients (leading edge and cooling hole walls). |
+| **Optimizer Schedule** | `Adam` ($10^{-3} \rightarrow 10^{-4}$) $\rightarrow$ `L-BFGS` | Escapes local minima early, then locks in accurate inverse parameter estimates. |
+| **Variable Tracking** | `dde.callbacks.VariableValue(..., period=500)` | Logs convergence trajectories of $k$, $h_{\text{gas}}$, and $h_{\text{cool}}$ across training steps. |
