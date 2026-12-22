@@ -82,6 +82,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--display-every", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--axisymmetric", action="store_true")
+    parser.add_argument("--loss-weights", type=float, nargs=8, default=None)
+    parser.add_argument("--lbfgs", action="store_true")
+    parser.add_argument("--lbfgs-maxiter", type=int, default=500)
     parser.add_argument("--output-dir", type=Path, default=Path("outputs/baseline_pinn"))
     return parser.parse_args()
 
@@ -99,6 +102,28 @@ def _check_finite_losses(losshistory) -> None:
         arr = np.asarray(values, dtype=np.float64)
         if not np.all(np.isfinite(arr)):
             raise AssertionError(f"Detected NaN or Inf in {split_name}!")
+
+
+def compute_mass_flux_conservation(domain, model, n_samples: int = 200) -> dict[str, float]:
+    """Evaluate inlet vs outlet axial mass flux (integral u_x dr in physical r) for 2D flow."""
+    edges_norm = domain.edges_normalized
+    edges_phys = domain.edges_physical
+    trapz_fn = getattr(np, "trapezoid", None) or np.trapz
+
+    fluxes = {}
+    for edge_name in ("inlet", "outlet"):
+        t = np.linspace(0.0, 1.0, n_samples)[:, None]
+        pts_norm = (1.0 - t) * edges_norm[edge_name][0] + t * edges_norm[edge_name][-1]
+        pts_phys = (1.0 - t) * edges_phys[edge_name][0] + t * edges_phys[edge_name][-1]
+        ux = model.predict(pts_norm.astype(np.float32))[:, 0]
+        fluxes[edge_name] = float(trapz_fn(ux, pts_phys[:, 1]))
+
+    rel_err = abs(fluxes["outlet"] - fluxes["inlet"]) / max(abs(fluxes["inlet"]), 1e-12)
+    return {
+        "inlet_flux": fluxes["inlet"],
+        "outlet_flux": fluxes["outlet"],
+        "relative_error": float(rel_err),
+    }
 
 
 def main() -> None:
@@ -139,7 +164,7 @@ def main() -> None:
     print(f"BC anchor counts: {bc_counts}", flush=True)
 
     t_compile = time.perf_counter()
-    model.compile("adam", lr=args.lr)
+    model.compile("adam", lr=args.lr, loss_weights=args.loss_weights)
     compile_s = time.perf_counter() - t_compile
 
     ckpt_callback = dde.callbacks.ModelCheckpoint(
@@ -157,7 +182,16 @@ def main() -> None:
     )
     train_s = time.perf_counter() - t_train
 
+    lbfgs_s = 0.0
+    if args.lbfgs:
+        dde.optimizers.config.set_LBFGS_options(maxiter=args.lbfgs_maxiter)
+        t_lbfgs = time.perf_counter()
+        model.compile("L-BFGS", loss_weights=args.loss_weights)
+        losshistory, train_state = model.train(display_every=args.display_every)
+        lbfgs_s = time.perf_counter() - t_lbfgs
+
     _check_finite_losses(losshistory)
+    mass_flux = compute_mass_flux_conservation(domain, model)
 
     final_model_prefix = str(ckpt_dir / "pinn_final")
     saved_final_path = model.save(final_model_prefix)
@@ -186,6 +220,9 @@ def main() -> None:
             "iterations": args.iterations,
             "reynolds": args.reynolds,
             "axisymmetric": args.axisymmetric,
+            "loss_weights": args.loss_weights,
+            "lbfgs": args.lbfgs,
+            "lbfgs_maxiter": args.lbfgs_maxiter if args.lbfgs else None,
             "num_domain": args.num_domain,
             "num_boundary": args.num_boundary,
             "num_test": args.num_test,
@@ -195,9 +232,11 @@ def main() -> None:
         "timing": {
             "compile_seconds": compile_s,
             "train_seconds": train_s,
+            "lbfgs_seconds": lbfgs_s,
             "seconds_per_1k_steps": train_s * (1000.0 / args.iterations),
             "interval_records": timer_callback.records,
         },
+        "mass_flux_conservation": mass_flux,
         "loss_labels": list(LOSS_LABELS),
         "nan_detected": False,
         "initial_loss_train": [float(v) for v in losshistory.loss_train[0]],
@@ -229,6 +268,10 @@ def main() -> None:
     print(
         f"Runtime: compile={compile_s:.2f}s | train={train_s:.2f}s | "
         f"avg={summary['timing']['seconds_per_1k_steps']:.2f}s per 1,000 steps"
+    )
+    print(
+        f"Mass flux: inlet={mass_flux['inlet_flux']:.4f}, outlet={mass_flux['outlet_flux']:.4f}, "
+        f"rel_err={mass_flux['relative_error']:.2%}"
     )
     print(
         f"Loss: initial={sum(summary['initial_loss_train']):.3e} -> "

@@ -1,0 +1,149 @@
+{
+  "backend": "pytorch",
+  "device": "cpu",
+  "architecture": {
+    "layer_sizes": [
+      2,
+      50,
+      50,
+      50,
+      50,
+      3
+    ],
+    "activation": "tanh",
+    "initializer": "Glorot normal"
+  },
+  "training": {
+    "optimizer": "adam",
+    "learning_rate": 0.001,
+    "iterations": 5000,
+    "reynolds": 100.0,
+    "axisymmetric": false,
+    "loss_weights": [
+      1.0,
+      1.0,
+      1.0,
+      10.0,
+      10.0,
+      20.0,
+      20.0,
+      5.0
+    ],
+    "lbfgs": true,
+    "lbfgs_maxiter": 500,
+    "num_domain": 200,
+    "num_boundary": 120,
+    "num_test": 80,
+    "bc_anchor_counts": {
+      "inlet": 46,
+      "wall": 142,
+      "outlet": 26
+    },
+    "seed": 42
+  },
+  "timing": {
+    "compile_seconds": 119.32535260000441,
+    "train_seconds": 2142.007899199991,
+    "lbfgs_seconds": 507.28088740000385,
+    "seconds_per_1k_steps": 428.4015798399982,
+    "interval_records": [
+      {
+        "step": 1000,
+        "chunk_seconds": 405.57675599999493,
+        "seconds_per_1k": 405.57675599999493,
+        "elapsed_seconds": 405.57675599999493
+      },
+      {
+        "step": 2000,
+        "chunk_seconds": 392.03193699999247,
+        "seconds_per_1k": 392.03193699999247,
+        "elapsed_seconds": 797.6086929999874
+      },
+      {
+        "step": 3000,
+        "chunk_seconds": 512.1595465000137,
+        "seconds_per_1k": 512.1595465000137,
+        "elapsed_seconds": 1309.768239500001
+      },
+      {
+        "step": 4000,
+        "chunk_seconds": 399.89906489998975,
+        "seconds_per_1k": 399.89906489998975,
+        "elapsed_seconds": 1709.6673043999908
+      },
+      {
+        "step": 5000,
+        "chunk_seconds": 431.7903867999994,
+        "seconds_per_1k": 431.7903867999994,
+        "elapsed_seconds": 2141.45769119999
+      }
+    ]
+  },
+  "mass_flux_conservation": {
+    "inlet_flux": 1.7902536618257252,
+    "outlet_flux": 0.1260450608405716,
+    "relative_error": 0.9295937422007398
+  },
+  "loss_labels": [
+    "continuity",
+    "x_momentum",
+    "r_momentum",
+    "inlet_ux",
+    "inlet_ur",
+    "wall_ux",
+    "wall_ur",
+    "outlet_p"
+  ],
+  "nan_detected": false,
+  "initial_loss_train": [
+    0.02837430313229561,
+    0.014859894290566444,
+    0.0028595731128007174,
+    5.049188613891602,
+    0.05653669685125351,
+    0.2793521583080292,
+    0.5100694894790649,
+    0.21480116248130798
+  ],
+  "final_loss_train": [
+    0.0004037976614199579,
+    0.0003814782539848238,
+    0.00031014569685794413,
+    7.91064667282626e-05,
+    0.00012171182606834918,
+    0.00048094260273501277,
+    0.0005341778742149472,
+    1.027091116156953e-06
+  ],
+  "final_total_train": 0.0023123874731254546,
+  "final_loss_test": [
+    19.592174530029297,
+    8.939083099365234,
+    0.017064929008483887,
+    7.91064667282626e-05,
+    0.00012171182606834918,
+    0.00048094260273501277,
+    0.0005341778742149472,
+    1.027091116156953e-06
+  ],
+  "final_total_test": 28.549539524263878,
+  "best_step": 6000,
+  "best_total_train": 0.0023123875726014376,
+  "best_total_test": 28.54953956604004,
+  "outputs": {
+    "loss_dat": "outputs\\tuned_pinn\\loss.dat",
+    "train_dat": "outputs\\tuned_pinn\\train.dat",
+    "test_dat": "outputs\\tuned_pinn\\test.dat",
+    "loss_plot": "outputs\\tuned_pinn\\loss_history.png",
+    "flow_plot": "outputs\\tuned_pinn\\flow_field.png",
+    "final_checkpoint": "outputs\\tuned_pinn\\checkpoints\\pinn_final-6000.pt",
+    "checkpoint_files": [
+      "outputs\\tuned_pinn\\checkpoints\\pinn_ckpt-1000.pt",
+      "outputs\\tuned_pinn\\checkpoints\\pinn_ckpt-2000.pt",
+      "outputs\\tuned_pinn\\checkpoints\\pinn_ckpt-3000.pt",
+      "outputs\\tuned_pinn\\checkpoints\\pinn_ckpt-4000.pt",
+      "outputs\\tuned_pinn\\checkpoints\\pinn_ckpt-5000.pt",
+      "outputs\\tuned_pinn\\checkpoints\\pinn_final-6000.pt"
+    ]
+  }
+}

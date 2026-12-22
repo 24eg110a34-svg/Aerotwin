@@ -149,3 +149,14 @@ losshistory, train_state = model.train(callbacks=[variable_logger])
 | **Collocation Sampling** | Residual-based Adaptive Refinement (`RAR`) | Concentrates training points near steep thermal gradients (leading edge and cooling hole walls). |
 | **Optimizer Schedule** | `Adam` ($10^{-3} \rightarrow 10^{-4}$) $\rightarrow$ `L-BFGS` | Escapes local minima early, then locks in accurate inverse parameter estimates. |
 | **Variable Tracking** | `dde.callbacks.VariableValue(..., period=500)` | Logs convergence trajectories of $k$, $h_{\text{gas}}$, and $h_{\text{cool}}$ across training steps. |
+
+---
+
+## 6. Meridional Flow Prototype Progress (Implemented)
+
+- **Baseline & Tuned Training CLI (`src/train_pinn.py`)**: Added `--loss-weights`, `--lbfgs` (`--lbfgs-maxiter`), and `compute_mass_flux_conservation` (inlet vs. outlet axial flux integral) alongside `dde.data.PDE` (`PassagePolygon`, steady 2D Navier–Stokes at `Re = 100.0`, `FNN([2, 50, 50, 50, 50, 3], "tanh", "Glorot normal")`).
+- **Baseline Run (`outputs/baseline_pinn/`, equal weights)**: `5,000` Adam steps (`lr=1e-3`, `threads=1`) reduced total train loss `6.22e-01 → 2.10e-02` (`2.35e-02` test, `225.65 s/1k`, `0` NaNs), with wall BCs accounting for ~82% of final loss.
+- **Weighted + L-BFGS Tuned Run (`outputs/tuned_pinn/`, `22-12-2026`)**:
+  - Command: `python -u -m src.train_pinn --iterations 5000 --lr 1e-3 --loss-weights 1 1 1 10 10 20 20 5 --lbfgs --lbfgs-maxiter 500 --num-domain 200 --num-boundary 120 --num-test 80 --threads 1 --display-every 1000 --checkpoint-period 1000 --output-dir outputs/tuned_pinn`
+  - **Metrics**: `6.16e+00 → 3.40e-02` (Adam 5k, `428.40 s/1k`) → `2.31e-03` train / `2.85e+01` test (L-BFGS step 6000, `507.28 s`), `0` NaNs; `inlet_flux = 1.7903`, `outlet_flux = 0.1260` (`rel_err = 92.96%`).
+  - **Diagnostic**: Wall no-slip (`wall_ux = 4.81e-04`, `wall_ur = 5.34e-04`) and throat acceleration improved sharply, while L-BFGS overfit the `200` static interior points (test loss spiked to `28.5`), indicating the next step should increase `num_domain` or enable `PDEPointResampler`.
