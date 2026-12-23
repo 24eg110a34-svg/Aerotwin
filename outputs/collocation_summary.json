@@ -1,0 +1,10 @@
+{
+  "status": "preliminary",
+  "source": "blade_boundary_times.csv",
+  "sample_count": 190,
+  "point_type": "blade_surface",
+  "times_seconds": [
+    0.0
+  ],
+  "temperature_labels_available": false
+}
