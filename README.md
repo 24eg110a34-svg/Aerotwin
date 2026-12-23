@@ -155,7 +155,8 @@ the forward pass output shape and finiteness. It does not train the network.
 ## 4. React + Three.js blade viewer
 
 The viewer loads `viewer/public/hpt.stl` (copied from the raw CAD STL) and renders
-it with basic lighting and `OrbitControls`.
+it in a dark dashboard with studio lighting, a shadow and grid floor, and
+`OrbitControls`. It has buttons for reset view, auto-rotate, and wireframe.
 
 ```bash
 cd viewer
