@@ -155,8 +155,12 @@ the forward pass output shape and finiteness. It does not train the network.
 ## 4. React + Three.js blade viewer
 
 The viewer loads `viewer/public/hpt.stl` (copied from the raw CAD STL) and renders
-it in a dark dashboard with studio lighting, a shadow and grid floor, and
-`OrbitControls`. It has buttons for reset view, auto-rotate, and wireframe.
+it on a dark stage with studio lighting, a shadow floor, a glowing dial ring,
+floating dust, an axis marker, and `OrbitControls`. It has buttons for reset
+view, auto-rotate, wireframe, and four surface finishes (steel, titanium,
+chrome, gold). Keys: `R` reset, `A` auto-rotate, `W` wireframe.
+
+These finishes are a visual preview only. They do not show temperature data.
 
 ```bash
 cd viewer

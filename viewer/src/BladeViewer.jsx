@@ -6,18 +6,71 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 
 const MESH_URL = `${import.meta.env.BASE_URL}hpt.stl`;
 
-export default function BladeViewer({ meshUrl = MESH_URL }) {
+export const FINISHES = {
+  steel: { label: "Steel", color: 0x9db2c8, metalness: 0.88, roughness: 0.28 },
+  titanium: { label: "Titanium", color: 0x7c8f9c, metalness: 0.8, roughness: 0.42 },
+  chrome: { label: "Chrome", color: 0xe8eff7, metalness: 1, roughness: 0.07, clearcoat: 0.9 },
+  gold: { label: "Gold", color: 0xd9a441, metalness: 1, roughness: 0.2, clearcoat: 0.6 },
+};
+
+export const FINISH_ORDER = ["steel", "titanium", "chrome", "gold"];
+
+function makeGlowTexture() {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, "rgba(56, 189, 248, 0.55)");
+  gradient.addColorStop(0.42, "rgba(56, 189, 248, 0.16)");
+  gradient.addColorStop(1, "rgba(56, 189, 248, 0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function makeLabelSprite(text, color) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  ctx.font = "700 40px 'Segoe UI', system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = color;
+  ctx.fillText(text, 32, 34);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(0.44, 0.44, 1);
+  return sprite;
+}
+
+export default function BladeViewer({
+  meshUrl = MESH_URL,
+  finish = "steel",
+  onFinishChange,
+  onStats,
+}) {
   const mountRef = useRef(null);
   const controlsRef = useRef(null);
   const meshRef = useRef(null);
   const resetViewRef = useRef(null);
   const autoRotateRef = useRef(true);
   const wireframeRef = useRef(false);
+  const finishRef = useRef(finish);
+  const onStatsRef = useRef(onStats);
 
   const [status, setStatus] = useState("loading");
   const [stats, setStats] = useState(null);
   const [autoRotate, setAutoRotate] = useState(true);
   const [wireframe, setWireframe] = useState(false);
+
+  onStatsRef.current = onStats;
 
   useEffect(() => {
     autoRotateRef.current = autoRotate;
@@ -34,18 +87,70 @@ export default function BladeViewer({ meshUrl = MESH_URL }) {
   }, [wireframe]);
 
   useEffect(() => {
+    finishRef.current = finish;
+    const material = meshRef.current?.material;
+    if (!material) return;
+    const preset = FINISHES[finish] ?? FINISHES.steel;
+    material.color.setHex(preset.color);
+    material.metalness = preset.metalness;
+    material.roughness = preset.roughness;
+    material.clearcoat = preset.clearcoat ?? 0.55;
+    material.needsUpdate = true;
+  }, [finish]);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === "r") {
+        resetViewRef.current?.();
+      } else if (key === "a") {
+        setAutoRotate((value) => !value);
+      } else if (key === "w") {
+        setWireframe((value) => !value);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return undefined;
 
     const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x070d17, 0.045);
+
     const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 200);
     const homePosition = new THREE.Vector3(3.2, 2.2, 4.0);
     const homeTarget = new THREE.Vector3(0, 0.4, 0);
+    const viewDirection = new THREE.Vector3(0.62, 0.42, 0.66).normalize();
+    let fitRadius = 1.8;
+    let userMoved = false;
+    const frameView = () => {
+      const vFov = THREE.MathUtils.degToRad(camera.fov);
+      const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(camera.aspect, 0.01));
+      const fitFov = Math.min(vFov, hFov);
+      const distance = (fitRadius / Math.sin(fitFov / 2)) * 0.98;
+      homePosition.copy(homeTarget).addScaledVector(viewDirection, distance);
+      camera.position.copy(homePosition);
+      controls.target.copy(homeTarget);
+      controls.update();
+    };
     camera.position.copy(homePosition);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(mount.clientWidth || 1, mount.clientHeight || 1);
+    renderer.setClearColor(0x000000, 0);
+    renderer.autoClear = false;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -95,9 +200,134 @@ export default function BladeViewer({ meshUrl = MESH_URL }) {
 
     const grid = new THREE.GridHelper(18, 36, 0x38bdf8, 0x1e293b);
     grid.material.transparent = true;
-    grid.material.opacity = 0.28;
+    grid.material.opacity = 0.24;
     grid.position.y = 0.002;
     scene.add(grid);
+
+    // Soft glow under the blade.
+    const glowTexture = makeGlowTexture();
+    const glowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(7, 7),
+      new THREE.MeshBasicMaterial({
+        map: glowTexture,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+      })
+    );
+    glowPlane.rotation.x = -Math.PI / 2;
+    glowPlane.position.y = 0.004;
+    scene.add(glowPlane);
+
+    // Decorative dial rings on the stage floor.
+    const ringMaterial = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(1.85, 0.01, 8, 180), ringMaterial);
+    ring1.rotation.x = -Math.PI / 2;
+    ring1.position.y = 0.014;
+    scene.add(ring1);
+
+    const dialGroup = new THREE.Group();
+    const ringMaterial2 = ringMaterial.clone();
+    ringMaterial2.color.setHex(0x7dd3fc);
+    ringMaterial2.opacity = 0.26;
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.006, 8, 180), ringMaterial2);
+    ring2.rotation.x = -Math.PI / 2;
+    ring2.position.y = 0.012;
+    dialGroup.add(ring2);
+
+    const tickGeometry = new THREE.BoxGeometry(0.011, 0.004, 0.08);
+    const tickMaterial = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.42,
+      fog: false,
+    });
+    const tickCount = 48;
+    for (let index = 0; index < tickCount; index += 1) {
+      const angle = (index / tickCount) * Math.PI * 2;
+      const tick = new THREE.Mesh(tickGeometry, tickMaterial);
+      const radius = index % 4 === 0 ? 2.04 : 2.14;
+      tick.position.set(Math.sin(angle) * radius, 0.014, Math.cos(angle) * radius);
+      tick.rotation.y = angle;
+      if (index % 4 !== 0) tick.scale.z = 0.55;
+      dialGroup.add(tick);
+    }
+    scene.add(dialGroup);
+
+    // Floating dust motes for depth.
+    const dustCount = 420;
+    const dustPositions = new Float32Array(dustCount * 3);
+    for (let index = 0; index < dustCount; index += 1) {
+      const radius = 2.6 + Math.random() * 4.6;
+      const angle = Math.random() * Math.PI * 2;
+      dustPositions[index * 3] = Math.cos(angle) * radius;
+      dustPositions[index * 3 + 1] = 0.15 + Math.random() * 4.2;
+      dustPositions[index * 3 + 2] = Math.sin(angle) * radius;
+    }
+    const dustGeometry = new THREE.BufferGeometry();
+    dustGeometry.setAttribute("position", new THREE.BufferAttribute(dustPositions, 3));
+    const dustMaterial = new THREE.PointsMaterial({
+      color: 0x7dd3fc,
+      size: 0.028,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+      fog: false,
+    });
+    const dust = new THREE.Points(dustGeometry, dustMaterial);
+    scene.add(dust);
+
+    // Small axis marker rendered in the corner.
+    const gizmoScene = new THREE.Scene();
+    const gizmoCamera = new THREE.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 0.1, 20);
+    const gizmoDisposables = [];
+    const axisDefs = [
+      { dir: new THREE.Vector3(1, 0, 0), color: 0xfb7185, hex: "#fb7185", label: "X" },
+      { dir: new THREE.Vector3(0, 1, 0), color: 0x34d399, hex: "#34d399", label: "Y" },
+      { dir: new THREE.Vector3(0, 0, 1), color: 0x38bdf8, hex: "#38bdf8", label: "Z" },
+    ];
+    axisDefs.forEach(({ dir, color, hex, label }) => {
+      const lineGeometry = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0, 0),
+        dir.clone().multiplyScalar(0.8),
+      ]);
+      const lineMaterial = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95 });
+      gizmoScene.add(new THREE.Line(lineGeometry, lineMaterial));
+
+      const tipGeometry = new THREE.SphereGeometry(0.06, 12, 12);
+      const tipMaterial = new THREE.MeshBasicMaterial({ color });
+      const tip = new THREE.Mesh(tipGeometry, tipMaterial);
+      tip.position.copy(dir).multiplyScalar(0.8);
+      gizmoScene.add(tip);
+
+      const labelSprite = makeLabelSprite(label, hex);
+      labelSprite.position.copy(dir).multiplyScalar(1.2);
+      gizmoScene.add(labelSprite);
+
+      gizmoDisposables.push(
+        lineGeometry,
+        lineMaterial,
+        tipGeometry,
+        tipMaterial,
+        labelSprite.material.map,
+        labelSprite.material
+      );
+    });
+    const originGeometry = new THREE.SphereGeometry(0.055, 12, 12);
+    const originMaterial = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+    gizmoScene.add(new THREE.Mesh(originGeometry, originMaterial));
+    gizmoDisposables.push(originGeometry, originMaterial);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -106,20 +336,22 @@ export default function BladeViewer({ meshUrl = MESH_URL }) {
     controls.maxDistance = 12;
     controls.maxPolarAngle = Math.PI * 0.52;
     controls.autoRotate = autoRotateRef.current;
-    controls.autoRotateSpeed = 0.8;
+    controls.autoRotateSpeed = 0.85;
     controls.target.copy(homeTarget);
     controls.update();
     controlsRef.current = controls;
+    controls.addEventListener("start", () => {
+      userMoved = true;
+    });
 
     resetViewRef.current = () => {
-      camera.position.copy(homePosition);
-      controls.target.copy(homeTarget);
-      controls.update();
+      frameView();
     };
 
     let mesh = null;
     let disposed = false;
     let frameId = 0;
+    const view = { width: 1, height: 1 };
 
     const loader = new STLLoader();
     loader.load(
@@ -143,11 +375,12 @@ export default function BladeViewer({ meshUrl = MESH_URL }) {
         const size = new THREE.Vector3();
         geometry.boundingBox.getSize(size);
 
+        const preset = FINISHES[finishRef.current] ?? FINISHES.steel;
         const material = new THREE.MeshPhysicalMaterial({
-          color: 0x9db2c8,
-          metalness: 0.88,
-          roughness: 0.28,
-          clearcoat: 0.55,
+          color: preset.color,
+          metalness: preset.metalness,
+          roughness: preset.roughness,
+          clearcoat: preset.clearcoat ?? 0.55,
           clearcoatRoughness: 0.25,
           envMapIntensity: 1.1,
           side: THREE.DoubleSide,
@@ -157,26 +390,24 @@ export default function BladeViewer({ meshUrl = MESH_URL }) {
         mesh = new THREE.Mesh(geometry, material);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
-        mesh.position.y = size.y * 0.5 + 0.06;
+        mesh.position.y = size.y * 0.5 + 0.04;
+        mesh.scale.setScalar(0.88);
         scene.add(mesh);
         meshRef.current = mesh;
 
-        homeTarget.set(0, size.y * 0.5, 0);
-        const radius = Math.max(size.x, size.y, size.z) * 0.62;
-        const distance =
-          (radius / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2)) * 0.95;
-        const viewDirection = new THREE.Vector3(0.62, 0.42, 0.66).normalize();
-        homePosition.copy(homeTarget).addScaledVector(viewDirection, distance);
-        camera.position.copy(homePosition);
-        controls.target.copy(homeTarget);
+        homeTarget.set(0, mesh.position.y, 0);
+        fitRadius = Math.max(size.x, size.y, size.z) * 0.56;
+        userMoved = false;
         controls.autoRotate = autoRotateRef.current;
-        controls.update();
+        frameView();
 
         const positionCount = geometry.attributes.position.count;
-        setStats({
+        const statsPayload = {
           triangles: positionCount / 3,
           vertices: positionCount,
-        });
+        };
+        setStats(statsPayload);
+        onStatsRef.current?.(statsPayload);
         setStatus("ready");
       },
       undefined,
@@ -188,20 +419,57 @@ export default function BladeViewer({ meshUrl = MESH_URL }) {
     const resize = () => {
       const width = mount.clientWidth || 1;
       const height = mount.clientHeight || 1;
+      view.width = width;
+      view.height = height;
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       renderer.setSize(width, height);
+      if (mesh && !userMoved) {
+        frameView();
+      }
     };
     const observer = new ResizeObserver(resize);
     observer.observe(mount);
     resize();
 
-    const animate = () => {
+    let lastTime = performance.now();
+    const animate = (now) => {
       frameId = requestAnimationFrame(animate);
+      const delta = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
       controls.update();
+      dialGroup.rotation.y += delta * 0.12;
+      dust.rotation.y += delta * 0.012;
+
+      if (mesh && mesh.scale.x < 1) {
+        const next = Math.min(1, mesh.scale.x + (1 - mesh.scale.x) * Math.min(1, delta * 6));
+        mesh.scale.setScalar(next);
+      }
+
+      renderer.clear();
+      renderer.setViewport(0, 0, view.width, view.height);
+      renderer.setScissorTest(false);
       renderer.render(scene, camera);
+
+      if (view.width >= 520) {
+        const size = 88;
+        renderer.setViewport(16, 54, size, size);
+        renderer.setScissor(16, 54, size, size);
+        renderer.setScissorTest(true);
+        renderer.clearDepth();
+        gizmoCamera.position
+          .copy(camera.position)
+          .sub(controls.target)
+          .normalize()
+          .multiplyScalar(4);
+        gizmoCamera.up.copy(camera.up);
+        gizmoCamera.lookAt(0, 0, 0);
+        renderer.render(gizmoScene, gizmoCamera);
+        renderer.setScissorTest(false);
+      }
     };
-    animate();
+    frameId = requestAnimationFrame(animate);
 
     return () => {
       disposed = true;
@@ -216,6 +484,18 @@ export default function BladeViewer({ meshUrl = MESH_URL }) {
       ground.material.dispose();
       grid.geometry.dispose();
       grid.material.dispose();
+      glowPlane.geometry.dispose();
+      glowPlane.material.dispose();
+      glowTexture.dispose();
+      ring1.geometry.dispose();
+      ringMaterial.dispose();
+      ring2.geometry.dispose();
+      ringMaterial2.dispose();
+      tickGeometry.dispose();
+      tickMaterial.dispose();
+      dustGeometry.dispose();
+      dustMaterial.dispose();
+      gizmoDisposables.forEach((item) => item.dispose?.());
       environmentTexture.dispose();
       controls.dispose();
       renderer.dispose();
@@ -232,35 +512,57 @@ export default function BladeViewer({ meshUrl = MESH_URL }) {
     <section className="viewer-card" aria-label="3D blade viewer">
       <div className="viewer-canvas" ref={mountRef} />
 
-      <div className="viewer-overlay viewer-overlay-top">
-        <span className="viewer-chip">HPT blade mesh</span>
-        <span className="viewer-chip viewer-chip-muted">hpt.stl</span>
-      </div>
+      <div className="viewer-toolbar">
+        <div className="viewer-overlay viewer-overlay-top">
+          <span className="viewer-chip">HPT blade mesh</span>
+          <span className="viewer-chip viewer-chip-muted">hpt.stl</span>
+        </div>
 
-      <div className="viewer-actions">
-        <button
-          type="button"
-          className="viewer-button"
-          onClick={() => resetViewRef.current?.()}
-        >
-          Reset view
-        </button>
-        <button
-          type="button"
-          className={`viewer-button ${autoRotate ? "is-active" : ""}`}
-          onClick={() => setAutoRotate((value) => !value)}
-          aria-pressed={autoRotate}
-        >
-          Auto-rotate
-        </button>
-        <button
-          type="button"
-          className={`viewer-button ${wireframe ? "is-active" : ""}`}
-          onClick={() => setWireframe((value) => !value)}
-          aria-pressed={wireframe}
-        >
-          Wireframe
-        </button>
+        <div className="viewer-controls">
+          <div className="viewer-actions">
+            <button
+              type="button"
+              className="viewer-button"
+              onClick={() => resetViewRef.current?.()}
+            >
+              Reset view
+            </button>
+            <button
+              type="button"
+              className={`viewer-button ${autoRotate ? "is-active" : ""}`}
+              onClick={() => setAutoRotate((value) => !value)}
+              aria-pressed={autoRotate}
+            >
+              Auto-rotate
+            </button>
+            <button
+              type="button"
+              className={`viewer-button ${wireframe ? "is-active" : ""}`}
+              onClick={() => setWireframe((value) => !value)}
+              aria-pressed={wireframe}
+            >
+              Wireframe
+            </button>
+          </div>
+
+          <div className="finish-group" role="group" aria-label="Surface finish">
+            {FINISH_ORDER.map((key) => {
+              const preset = FINISHES[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={`finish-button ${finish === key ? "is-active" : ""}`}
+                  onClick={() => onFinishChange?.(key)}
+                  aria-pressed={finish === key}
+                >
+                  <span className="finish-dot" data-finish={key} aria-hidden="true" />
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {status === "loading" && (
@@ -279,6 +581,9 @@ export default function BladeViewer({ meshUrl = MESH_URL }) {
       <div className="viewer-overlay viewer-overlay-bottom">
         <span className="viewer-hint">
           Drag to orbit &middot; Scroll to zoom &middot; Right-drag to pan
+          <span className="viewer-keys">
+            <kbd>R</kbd> reset <kbd>A</kbd> rotate <kbd>W</kbd> wire
+          </span>
         </span>
         {stats && (
           <span className="viewer-stats">
