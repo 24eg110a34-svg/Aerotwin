@@ -14,7 +14,7 @@ import torch
 
 from src.geometry_domain import build_meridional_domain
 from src.pinn_model import FlowConfig, build_pinn_data, build_pinn_net, make_navier_stokes_pde
-from src.visualization import plot_flow_field, plot_loss_history
+from src.visualization import export_loss_history_csv, plot_detailed_loss_curves, plot_flow_field, plot_loss_history
 
 LOSS_LABELS = (
     "continuity",
@@ -198,6 +198,30 @@ def main() -> None:
     dde.saveplot(losshistory, train_state, issave=True, isplot=False, output_dir=str(out_dir))
 
     loss_plot = plot_loss_history(losshistory, out_dir / "loss_history.png")
+    loss_df = export_loss_history_csv(
+        save_path=Path("data/processed/loss_history.csv"),
+        losshistory=losshistory,
+        n_pde=3,
+        n_bc=len(bcs),
+        n_ic=0,
+        term_names=LOSS_LABELS,
+    )
+    export_loss_history_csv(
+        save_path=out_dir / "loss_history.csv",
+        losshistory=losshistory,
+        n_pde=3,
+        n_bc=len(bcs),
+        n_ic=0,
+        term_names=LOSS_LABELS,
+    )
+    detailed_loss_plot = plot_detailed_loss_curves(
+        loss_df,
+        save_path=Path("data/processed/loss_curves.png"),
+        n_pde=3,
+        n_bc=len(bcs),
+        n_ic=0,
+        term_names=LOSS_LABELS,
+    )
     flow_plot = plot_flow_field(domain, model, out_dir / "flow_field.png")
 
     ckpt_files = sorted(str(p) for p in ckpt_dir.glob("*") if p.is_file())
@@ -252,6 +276,8 @@ def main() -> None:
             "train_dat": str(out_dir / "train.dat"),
             "test_dat": str(out_dir / "test.dat"),
             "loss_plot": str(loss_plot),
+            "detailed_loss_plot": str(detailed_loss_plot),
+            "loss_history_csv": "data\\processed\\loss_history.csv",
             "flow_plot": str(flow_plot),
             "final_checkpoint": str(saved_final_path),
             "checkpoint_files": ckpt_files,
