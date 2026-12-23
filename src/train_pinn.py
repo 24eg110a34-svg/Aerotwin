@@ -126,6 +126,47 @@ def compute_mass_flux_conservation(domain, model, n_samples: int = 200) -> dict[
     }
 
 
+def verify_boundary_conditions(domain, model) -> dict[str, dict[str, float]]:
+    """Quantify wall no-slip, inlet velocity, and outlet pressure adherence on passage edges."""
+    edges = domain.edges_normalized
+    inlet_r_min = float(edges["inlet"][:, 1].min())
+    inlet_r_span = max(float(edges["inlet"][:, 1].max()) - inlet_r_min, 1e-12)
+
+    # Sample 100 points along inlet and outlet; use all hub/shroud curve points
+    t_line = np.linspace(0.0, 1.0, 100)[:, None]
+    inlet_pts = (1.0 - t_line) * edges["inlet"][0] + t_line * edges["inlet"][-1]
+    outlet_pts = (1.0 - t_line) * edges["outlet"][0] + t_line * edges["outlet"][-1]
+
+    hub_pred = model.predict(edges["hub"].astype(np.float32))
+    shroud_pred = model.predict(edges["shroud"].astype(np.float32))
+    inlet_pred = model.predict(inlet_pts.astype(np.float32))
+    outlet_pred = model.predict(outlet_pts.astype(np.float32))
+
+    s = np.clip((inlet_pts[:, 1] - inlet_r_min) / inlet_r_span, 0.0, 1.0)
+    inlet_ux_target = 4.0 * s * (1.0 - s)
+
+    return {
+        "hub_wall": {
+            "ux_rms": float(np.sqrt(np.mean(hub_pred[:, 0] ** 2))),
+            "ur_rms": float(np.sqrt(np.mean(hub_pred[:, 1] ** 2))),
+            "max_speed": float(np.max(np.hypot(hub_pred[:, 0], hub_pred[:, 1]))),
+        },
+        "shroud_wall": {
+            "ux_rms": float(np.sqrt(np.mean(shroud_pred[:, 0] ** 2))),
+            "ur_rms": float(np.sqrt(np.mean(shroud_pred[:, 1] ** 2))),
+            "max_speed": float(np.max(np.hypot(shroud_pred[:, 0], shroud_pred[:, 1]))),
+        },
+        "inlet": {
+            "ux_rms_err": float(np.sqrt(np.mean((inlet_pred[:, 0] - inlet_ux_target) ** 2))),
+            "ur_rms": float(np.sqrt(np.mean(inlet_pred[:, 1] ** 2))),
+        },
+        "outlet": {
+            "p_rms": float(np.sqrt(np.mean(outlet_pred[:, 2] ** 2))),
+            "p_max_abs": float(np.max(np.abs(outlet_pred[:, 2]))),
+        },
+    }
+
+
 def main() -> None:
     args = parse_args()
     if not torch.cuda.is_available() and args.threads > 0:
@@ -192,6 +233,12 @@ def main() -> None:
 
     _check_finite_losses(losshistory)
     mass_flux = compute_mass_flux_conservation(domain, model)
+    bc_metrics = verify_boundary_conditions(domain, model)
+    cfd_files = {
+        ext: [str(p) for p in sorted(Path("data").rglob(f"*{ext}"))]
+        for ext in (".plt", ".szplt", ".meanvalue", ".inout", ".overall")
+    }
+    cfd_files = {k: v for k, v in cfd_files.items() if v}
 
     final_model_prefix = str(ckpt_dir / "pinn_final")
     saved_final_path = model.save(final_model_prefix)
@@ -261,6 +308,8 @@ def main() -> None:
             "interval_records": timer_callback.records,
         },
         "mass_flux_conservation": mass_flux,
+        "boundary_verification": bc_metrics,
+        "cfd_reference_files_found": cfd_files,
         "loss_labels": list(LOSS_LABELS),
         "nan_detected": False,
         "initial_loss_train": [float(v) for v in losshistory.loss_train[0]],
@@ -298,6 +347,12 @@ def main() -> None:
     print(
         f"Mass flux: inlet={mass_flux['inlet_flux']:.4f}, outlet={mass_flux['outlet_flux']:.4f}, "
         f"rel_err={mass_flux['relative_error']:.2%}"
+    )
+    print(
+        f"Wall no-slip RMS: hub=({bc_metrics['hub_wall']['ux_rms']:.3e}, {bc_metrics['hub_wall']['ur_rms']:.3e}) | "
+        f"shroud=({bc_metrics['shroud_wall']['ux_rms']:.3e}, {bc_metrics['shroud_wall']['ur_rms']:.3e}) | "
+        f"outlet p_rms={bc_metrics['outlet']['p_rms']:.3e}",
+        flush=True,
     )
     print(
         f"Loss: initial={sum(summary['initial_loss_train']):.3e} -> "
