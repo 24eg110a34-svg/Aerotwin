@@ -1,0 +1,35 @@
+{
+  "processed_file": "data/processed/hpt_surface_flow.csv",
+  "source_files": [
+    "data/raw/EEE-HPT-2_Stage/ads_results/EEE-HPT-0-SURFDATA.plt",
+    "data/raw/EEE-HPT-2_Stage/ads_results/EEE-HPT-1-SURFDATA.plt",
+    "data/raw/EEE-HPT-2_Stage/ads_results/EEE-HPT-2-SURFDATA.plt",
+    "data/raw/EEE-HPT-2_Stage/ads_results/EEE-HPT-3-SURFDATA.plt"
+  ],
+  "zone": "Airfoil SurfData (zone 0)",
+  "coordinate_mapping": {
+    "raw_units": "mm",
+    "processed_units": "inch and m",
+    "x": "X / 25.4",
+    "y": "Z / 25.4",
+    "z": "Y / 25.4"
+  },
+  "rows": 20992,
+  "static_temperature_k": {
+    "min": 1166.02490234375,
+    "max": 1588.298095703125,
+    "mean": 1381.940921696221,
+    "units": "K",
+    "meaning": "Real CFD fluid static temperature on the blade surface zone (gas side). It is not the solid blade metal temperature."
+  },
+  "wall_temperature_k": {
+    "min": 0.0,
+    "max": 0.0,
+    "nonzero_rows": 0,
+    "usable_as_wall_temperature": false,
+    "note": "WallTemperature[K] is 0.0 at every point in all four raw SURFDATA files. It is not usable as a real blade temperature."
+  },
+  "transient_time_available": false,
+  "ready_for_temperature_training": false,
+  "note": "Real surface gas-side static temperature is extracted. Wall metal temperature and transient time t are still missing, so pinn_temperature_training_ready stays false and the PINN data loss term must stay inactive."
+}

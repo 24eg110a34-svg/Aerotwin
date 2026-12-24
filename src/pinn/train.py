@@ -1,0 +1,540 @@
+"""Stage 4: train the transient heat-equation PINN.
+
+Two stages:
+1. Adam optimization with periodic resampling of collocation, initial-condition,
+   and boundary-condition points.
+2. Optional L-BFGS refinement (set --lbfgs-iterations 0 to disable).
+
+The data loss term stays inactive while no real blade wall temperature and no
+transient time exist.  Training uses physics, initial condition, and blade
+surface convection boundary condition only.
+
+Outputs:
+    outputs/logs/train_log.csv
+    outputs/logs/train_summary.json
+    outputs/checkpoints/best_model.pt
+    outputs/checkpoints/final_model.pt
+    outputs/plots/train_loss_curve.png
+
+Run from the repo root:
+    python -m src.pinn.train
+    python -m src.pinn.train --adam-steps 50 --lbfgs-iterations 0
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import torch
+
+from src.pinn.losses import (
+    LossInputs,
+    LossWeights,
+    compute_pinn_losses,
+    loss_values,
+)
+from src.pinn.model import TemperatureMLP
+from src.pinn.physics import HeatPDEConfig
+from src.pinn.samplers import (
+    DataReference,
+    SamplerConfig,
+    load_data_reference,
+    sample_boundary,
+    sample_initial,
+    sample_interior,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+LOG_DIR = ROOT / "outputs" / "logs"
+CHECKPOINT_DIR = ROOT / "outputs" / "checkpoints"
+PLOT_DIR = ROOT / "outputs" / "plots"
+
+DTYPE = torch.float64
+
+
+@dataclass(frozen=True)
+class TrainingConfig:
+    """Configuration for the two-stage PINN training run."""
+
+    hidden_dim: int = 64
+    num_hidden_layers: int = 4
+    activation: str = "tanh"
+
+    n_interior: int = 256
+    n_initial: int = 64
+    n_boundary: int = 128
+    resample_every: int = 25
+    seed: int = 42
+
+    adam_steps: int = 1000
+    adam_lr: float = 1.0e-3
+    log_every: int = 50
+
+    lbfgs_iterations: int = 50
+    lbfgs_lr: float = 0.5
+    lbfgs_history_size: int = 10
+
+    w_pde: float = 1.0
+    w_ic: float = 1.0
+    w_bc: float = 1.0
+    w_data: float = 0.0
+
+
+def _build_inputs(
+    pde_config: HeatPDEConfig,
+    train_config: TrainingConfig,
+    epoch: int,
+    reference: DataReference,
+) -> LossInputs:
+    sampler = SamplerConfig(
+        n_interior=train_config.n_interior,
+        n_initial=train_config.n_initial,
+        n_boundary=train_config.n_boundary,
+        seed=train_config.seed + 100 * epoch,
+    )
+    interior = sample_interior(pde_config, sampler, dtype=DTYPE)
+    initial = sample_initial(pde_config, sampler, dtype=DTYPE)
+    boundary, _ = sample_boundary(pde_config, sampler, dtype=DTYPE)
+    data_batch = reference.batch if reference.available else None
+    return LossInputs(
+        interior=interior,
+        initial=initial,
+        boundary=boundary,
+        data=data_batch,
+    )
+
+
+def _record(
+    rows: list[dict],
+    phase: str,
+    step: int,
+    losses: dict[str, float],
+    elapsed: float,
+) -> None:
+    rows.append(
+        {
+            "phase": phase,
+            "step": int(step),
+            "total": float(losses["total"]),
+            "L_pde": float(losses["L_pde"]),
+            "L_ic": float(losses["L_ic"]),
+            "L_bc": float(losses["L_bc"]),
+            "L_data": float(losses["L_data"]),
+            "elapsed_s": float(elapsed),
+        }
+    )
+
+
+def _checkpoint_payload(
+    model: TemperatureMLP,
+    pde_config: HeatPDEConfig,
+    train_config: TrainingConfig,
+    weights: LossWeights,
+    reference: DataReference,
+    phase: str,
+    step: int,
+    losses: dict[str, float],
+) -> dict:
+    return {
+        "model_state_dict": model.state_dict(),
+        "architecture": {
+            "hidden_dim": train_config.hidden_dim,
+            "num_hidden_layers": train_config.num_hidden_layers,
+            "activation": train_config.activation,
+        },
+        "pde_config": asdict(pde_config),
+        "loss_weights": asdict(weights),
+        "training": {
+            "phase": phase,
+            "step": int(step),
+            "losses": {k: float(v) for k, v in losses.items()},
+        },
+        "dtype": "float64",
+        "t_final": float(pde_config.t_final),
+        "data_reference_status": reference.status,
+        "data_reference_reason": reference.reason,
+        "pinn_temperature_training_ready": False,
+        "note": (
+            "PINN trained with physics, initial-condition, and blade-surface "
+            "convection BC losses only. The data loss is inactive because real "
+            "blade wall temperature and transient time are missing. Interior "
+            "points are sampled in the bounding box; no solid volume mesh exists."
+        ),
+    }
+
+
+def _save_checkpoint(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(payload, path)
+
+
+def _write_plot(rows: list[dict], path: Path, adam_steps: int) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    steps = [row["step"] for row in rows]
+    fig, ax = plt.subplots(figsize=(8.0, 5.0), dpi=150)
+    series = [
+        ("total", "total", "#0f172a", 2.0),
+        ("L_pde", "L_pde", "#2563eb", 1.2),
+        ("L_ic", "L_ic", "#059669", 1.2),
+        ("L_bc", "L_bc", "#d97706", 1.2),
+    ]
+    for key, label, color, width in series:
+        values = [max(row[key], 1e-12) for row in rows]
+        ax.semilogy(steps, values, label=label, color=color, linewidth=width)
+    if any(row["L_data"] > 0.0 for row in rows):
+        values = [max(row["L_data"], 1e-12) for row in rows]
+        ax.semilogy(steps, values, label="L_data", color="#dc2626", linewidth=1.2)
+    if adam_steps > 0 and any(row["phase"] == "lbfgs" for row in rows):
+        ax.axvline(adam_steps, color="#94a3b8", linestyle="--", linewidth=1.0)
+        ax.text(
+            adam_steps,
+            ax.get_ylim()[1],
+            "  L-BFGS",
+            color="#64748b",
+            fontsize=8,
+            va="top",
+        )
+    ax.set_xlabel("Iteration")
+    ax.set_ylabel("Normalized loss (mean squared residual)")
+    ax.set_title("AeroTwin PINN training loss (physics + IC + BC; L_data inactive)")
+    ax.grid(True, which="both", alpha=0.25)
+    ax.legend(loc="best")
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def train(
+    train_config: TrainingConfig | None = None,
+    pde_config: HeatPDEConfig | None = None,
+) -> dict:
+    """Run the two-stage training and write logs, plots, and checkpoints."""
+    train_config = train_config or TrainingConfig()
+    pde_config = pde_config or HeatPDEConfig()
+    weights = LossWeights(
+        w_pde=train_config.w_pde,
+        w_ic=train_config.w_ic,
+        w_bc=train_config.w_bc,
+        w_data=train_config.w_data,
+    )
+
+    torch.manual_seed(train_config.seed)
+    torch.set_num_threads(min(4, torch.get_num_threads()))
+
+    reference = load_data_reference(dtype=DTYPE)
+    print("data reference available:", reference.available)
+    print("data reference reason:", reference.reason)
+
+    model = TemperatureMLP(
+        hidden_dim=train_config.hidden_dim,
+        num_hidden_layers=train_config.num_hidden_layers,
+        activation=train_config.activation,
+        config=pde_config,
+    ).to(dtype=DTYPE)
+    print("model parameters:", model.count_parameters())
+
+    rows: list[dict] = []
+    start_time = time.perf_counter()
+    steps_since_start = 0
+
+    optimizer = torch.optim.Adam(model.parameters(), lr=train_config.adam_lr)
+    best_total = float("inf")
+    best_payload: dict | None = None
+    best_row: dict | None = None
+    inputs = _build_inputs(pde_config, train_config, epoch=0, reference=reference)
+    print(
+        f"Adam stage: steps={train_config.adam_steps}, lr={train_config.adam_lr}, "
+        f"resample_every={train_config.resample_every}"
+    )
+    for step in range(1, train_config.adam_steps + 1):
+        if step > 1 and (step - 1) % train_config.resample_every == 0:
+            epoch = (step - 1) // train_config.resample_every
+            inputs = _build_inputs(
+                pde_config, train_config, epoch=epoch, reference=reference
+            )
+
+        optimizer.zero_grad(set_to_none=True)
+        losses = compute_pinn_losses(model, inputs, pde_config, weights)
+        total = losses["total"]
+        if not torch.isfinite(total):
+            raise RuntimeError(f"Non-finite total loss at Adam step {step}")
+        total.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=10.0)
+        optimizer.step()
+        steps_since_start += 1
+
+        elapsed = time.perf_counter() - start_time
+        finite_total = float(total.detach())
+        if finite_total < best_total:
+            best_total = finite_total
+            current_values = loss_values(losses)
+            best_payload = _checkpoint_payload(
+                model,
+                pde_config,
+                train_config,
+                weights,
+                reference,
+                "adam",
+                step,
+                current_values,
+            )
+            best_row = {
+                "phase": "adam",
+                "step": step,
+                "total": finite_total,
+                "L_pde": current_values["L_pde"],
+                "L_ic": current_values["L_ic"],
+                "L_bc": current_values["L_bc"],
+                "L_data": current_values["L_data"],
+                "elapsed_s": elapsed,
+            }
+
+        if step == 1 or step % train_config.log_every == 0 or step == train_config.adam_steps:
+            values = loss_values(losses)
+            _record(rows, "adam", step, values, elapsed)
+            print(
+                f"  adam step {step:4d} total={values['total']:.6e} "
+                f"pde={values['L_pde']:.3e} ic={values['L_ic']:.3e} "
+                f"bc={values['L_bc']:.3e} data={values['L_data']:.3e}"
+            )
+
+    lbfgs_closure_calls = 0
+    lbfgs_note = "disabled"
+    if train_config.lbfgs_iterations > 0:
+        print(
+            f"L-BFGS stage: max_iter={train_config.lbfgs_iterations}, "
+            f"lr={train_config.lbfgs_lr}, history_size={train_config.lbfgs_history_size}"
+        )
+        lbfgs_inputs = _build_inputs(
+            pde_config, train_config, epoch=900000, reference=reference
+        )
+        lbfgs_optimizer = torch.optim.LBFGS(
+            model.parameters(),
+            lr=train_config.lbfgs_lr,
+            max_iter=train_config.lbfgs_iterations,
+            history_size=train_config.lbfgs_history_size,
+            line_search_fn="strong_wolfe",
+            tolerance_grad=1e-9,
+            tolerance_change=1e-12,
+        )
+        lbfgs_best = float("inf")
+
+        def closure() -> torch.Tensor:
+            nonlocal lbfgs_closure_calls, lbfgs_best
+            lbfgs_optimizer.zero_grad(set_to_none=True)
+            closure_losses = compute_pinn_losses(
+                model, lbfgs_inputs, pde_config, weights
+            )
+            closure_total = closure_losses["total"]
+            if not torch.isfinite(closure_total):
+                raise RuntimeError("Non-finite loss during L-BFGS closure")
+            closure_total.backward()
+            lbfgs_closure_calls += 1
+            values = loss_values(closure_losses)
+            elapsed = time.perf_counter() - start_time
+            _record(
+                rows, "lbfgs", train_config.adam_steps + lbfgs_closure_calls, values, elapsed
+            )
+            if values["total"] < lbfgs_best:
+                lbfgs_best = values["total"]
+            print(
+                f"  lbfgs closure {lbfgs_closure_calls:3d} "
+                f"total={values['total']:.6e} pde={values['L_pde']:.3e} "
+                f"ic={values['L_ic']:.3e} bc={values['L_bc']:.3e}"
+            )
+            return closure_total
+
+        try:
+            lbfgs_optimizer.step(closure)
+            lbfgs_note = f"ran {lbfgs_closure_calls} closure evaluations"
+        except RuntimeError as error:
+            lbfgs_note = f"stopped early after {lbfgs_closure_calls} closures: {error}"
+            print("WARNING:", lbfgs_note)
+
+        with torch.enable_grad():
+            final_lbfgs_losses = compute_pinn_losses(
+                model, lbfgs_inputs, pde_config, weights
+            )
+            final_lbfgs_values = loss_values(final_lbfgs_losses)
+        if final_lbfgs_values["total"] < best_total:
+            best_total = final_lbfgs_values["total"]
+            best_payload = _checkpoint_payload(
+                model,
+                pde_config,
+                train_config,
+                weights,
+                reference,
+                "lbfgs",
+                train_config.adam_steps + lbfgs_closure_calls,
+                final_lbfgs_values,
+            )
+            best_row = {
+                "phase": "lbfgs",
+                "step": train_config.adam_steps + lbfgs_closure_calls,
+                "total": final_lbfgs_values["total"],
+                "L_pde": final_lbfgs_values["L_pde"],
+                "L_ic": final_lbfgs_values["L_ic"],
+                "L_bc": final_lbfgs_values["L_bc"],
+                "L_data": final_lbfgs_values["L_data"],
+                "elapsed_s": time.perf_counter() - start_time,
+            }
+
+    elapsed = time.perf_counter() - start_time
+
+    # Evaluate the final model on the last training batch for a consistent log.
+    model.eval()
+    with torch.enable_grad():
+        final_losses = compute_pinn_losses(model, inputs, pde_config, weights)
+        final_values = loss_values(final_losses)
+    final_step = rows[-1]["step"] if rows else 0
+    final_payload = _checkpoint_payload(
+        model,
+        pde_config,
+        train_config,
+        weights,
+        reference,
+        rows[-1]["phase"] if rows else "none",
+        final_step,
+        final_values,
+    )
+
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
+    PLOT_DIR.mkdir(parents=True, exist_ok=True)
+
+    log_path = LOG_DIR / "train_log.csv"
+    with log_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=["phase", "step", "total", "L_pde", "L_ic", "L_bc", "L_data", "elapsed_s"],
+        )
+        writer.writeheader()
+        writer.writerows(rows)
+
+    best_path = CHECKPOINT_DIR / "best_model.pt"
+    final_path = CHECKPOINT_DIR / "final_model.pt"
+    if best_payload is not None:
+        _save_checkpoint(best_path, best_payload)
+    else:
+        _save_checkpoint(best_path, final_payload)
+    _save_checkpoint(final_path, final_payload)
+
+    plot_path = PLOT_DIR / "train_loss_curve.png"
+    _write_plot(rows, plot_path, train_config.adam_steps)
+
+    summary = {
+        "training_config": asdict(train_config),
+        "loss_weights": asdict(weights),
+        "pde_config": asdict(pde_config),
+        "data_reference": {
+            "available": reference.available,
+            "reason": reference.reason,
+            "status": reference.status,
+        },
+        "adam_steps": train_config.adam_steps,
+        "adam_steps_completed": min(steps_since_start, train_config.adam_steps),
+        "lbfgs_iterations_requested": train_config.lbfgs_iterations,
+        "lbfgs_closure_calls": lbfgs_closure_calls,
+        "lbfgs_status": lbfgs_note,
+        "initial_losses": rows[0] if rows else None,
+        "final_losses": final_values,
+        "best_total_loss": best_total if best_total < float("inf") else final_values["total"],
+        "best_checkpoint_row": best_row,
+        "wall_time_s": elapsed,
+        "outputs": {
+            "log_csv": str(log_path.relative_to(ROOT)).replace("\\", "/"),
+            "plot_png": str(plot_path.relative_to(ROOT)).replace("\\", "/"),
+            "best_checkpoint": str(best_path.relative_to(ROOT)).replace("\\", "/"),
+            "final_checkpoint": str(final_path.relative_to(ROOT)).replace("\\", "/"),
+            "summary_json": str((LOG_DIR / "train_summary.json").relative_to(ROOT)).replace("\\", "/"),
+        },
+        "pinn_temperature_training_ready": False,
+        "limits": [
+            "No real blade wall temperature exists (WallTemperature[K] is 0.0 at all raw points); L_data stays inactive.",
+            "No transient time t exists in the raw CFD data; the time window [0, 1] s is a baseline assumption.",
+            "No solid volume mesh exists; interior and initial points are sampled in the axis-aligned geometry box.",
+            "Boundary normals are estimated per profile; hub and shroud faces are not in the processed geometry.",
+            "This run is a baseline physics-only training demonstration, not a validated thermal prediction.",
+            "The prediction range is not physically validated and can exceed T_gas because training is short and data-free.",
+        ],
+    }
+    summary_path = LOG_DIR / "train_summary.json"
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+
+    print(f"Wrote {log_path.relative_to(ROOT)}")
+    print(f"Wrote {summary_path.relative_to(ROOT)}")
+    print(f"Wrote {plot_path.relative_to(ROOT)}")
+    print(f"Wrote {best_path.relative_to(ROOT)}")
+    print(f"Wrote {final_path.relative_to(ROOT)}")
+    print(
+        "final losses:",
+        {k: round(v, 6) for k, v in final_values.items()},
+    )
+    print("wall time [s]:", round(elapsed, 2))
+    return summary
+
+
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Train the AeroTwin heat PINN.")
+    defaults = TrainingConfig()
+    parser.add_argument("--adam-steps", type=int, default=defaults.adam_steps)
+    parser.add_argument("--adam-lr", type=float, default=defaults.adam_lr)
+    parser.add_argument("--lbfgs-iterations", type=int, default=defaults.lbfgs_iterations)
+    parser.add_argument("--lbfgs-lr", type=float, default=defaults.lbfgs_lr)
+    parser.add_argument("--n-interior", type=int, default=defaults.n_interior)
+    parser.add_argument("--n-initial", type=int, default=defaults.n_initial)
+    parser.add_argument("--n-boundary", type=int, default=defaults.n_boundary)
+    parser.add_argument("--resample-every", type=int, default=defaults.resample_every)
+    parser.add_argument("--log-every", type=int, default=defaults.log_every)
+    parser.add_argument("--hidden-dim", type=int, default=defaults.hidden_dim)
+    parser.add_argument("--num-hidden-layers", type=int, default=defaults.num_hidden_layers)
+    parser.add_argument("--activation", choices=["tanh", "silu"], default=defaults.activation)
+    parser.add_argument("--seed", type=int, default=defaults.seed)
+    parser.add_argument("--w-pde", type=float, default=defaults.w_pde)
+    parser.add_argument("--w-ic", type=float, default=defaults.w_ic)
+    parser.add_argument("--w-bc", type=float, default=defaults.w_bc)
+    parser.add_argument("--w-data", type=float, default=defaults.w_data)
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = _parse_args()
+    config = TrainingConfig(
+        hidden_dim=args.hidden_dim,
+        num_hidden_layers=args.num_hidden_layers,
+        activation=args.activation,
+        n_interior=args.n_interior,
+        n_initial=args.n_initial,
+        n_boundary=args.n_boundary,
+        resample_every=max(1, args.resample_every),
+        log_every=max(1, args.log_every),
+        seed=args.seed,
+        adam_steps=max(0, args.adam_steps),
+        adam_lr=args.adam_lr,
+        lbfgs_iterations=max(0, args.lbfgs_iterations),
+        lbfgs_lr=args.lbfgs_lr,
+        w_pde=args.w_pde,
+        w_ic=args.w_ic,
+        w_bc=args.w_bc,
+        w_data=args.w_data,
+    )
+    try:
+        train(config)
+    except ValueError as error:
+        print("ERROR:", error)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

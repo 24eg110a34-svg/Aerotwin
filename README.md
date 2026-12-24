@@ -18,9 +18,11 @@ Done:
 
 Not ready yet:
 - `pinn_temperature_training_ready` is `False`. The processed data has no time
-  samples `t` and no temperature labels `T`. Do not add fake values to make the
-  check pass. The raw CFD surface files contain real temperature fields
-  (`StaticTemperature[K]`, `WallTemperature[K]`); extract them in the next step.
+  samples `t` and no blade wall temperature labels `T`. Do not add fake values
+  to make the check pass. Real surface flow data are extracted to
+  `data/processed/hpt_surface_flow.csv`, but `WallTemperature[K]` is `0.0` at
+  every raw point and `StaticTemperature[K]` is gas-side fluid temperature, not
+  solid blade temperature.
 
 ## Project layout
 
@@ -35,6 +37,10 @@ src/schema_mapping.py        # (x, rtheta, r) -> (x, y, z) and readiness report
 src/pinn/physics.py          # heat PDE, units, IC, BC, torch residual
 src/pinn/model.py            # baseline PyTorch MLP (tanh or SiLU)
 src/pinn/deepxde_verify.py   # DeepXDE PyTorch backend smoke check
+src/pinn/samplers.py         # interior, initial, boundary samplers
+src/pinn/losses.py           # multi-term PINN loss with separate weights
+src/pinn/train.py            # two-stage Adam + optional L-BFGS training
+src/pinn/export_surface.py   # T_hat export and viewer heatmap data
 viewer/                      # React + Three.js + OrbitControls viewer
 week1_report.json            # Week 1 readiness report
 ```
@@ -152,15 +158,105 @@ python -m src.pinn.deepxde_verify
 The DeepXDE script builds a `TimePDE` on a normalized box, compiles it, and checks
 the forward pass output shape and finiteness. It does not train the network.
 
-## 4. React + Three.js blade viewer
+## 4. Stage 3: samplers and multi-term PINN loss
+
+Extract the real surface flow fields from the raw Tecplot `SURFDATA.plt` files:
+
+```bash
+python -m src.extract_surface_temperature
+```
+
+Outputs:
+- `data/processed/hpt_surface_flow.csv` with mapped surface points and
+  `static_temperature_k`, `wall_temperature_k`, `source_file`, `blade_row`.
+- `data/processed/hpt_surface_flow_summary.json` with the data limits.
+
+`WallTemperature[K]` is `0.0` at every raw point. `StaticTemperature[K]` is real
+CFD gas-side fluid temperature, not blade metal temperature. No transient `t`
+exists. The PINN data loss term stays inactive and readiness stays `False`.
+
+Samplers live in `src/pinn/samplers.py`:
+- Interior collocation points: uniform in the axis-aligned box that bounds the
+  processed blade geometry and in `t` in `[0, t_final]`. No solid volume mesh
+  exists, so some points can lie outside the blade.
+- Initial-condition points: same spatial box at `t = 0`, target `T_initial`.
+- Boundary-condition points: real processed blade surface points with outward
+  unit normals estimated per blade profile. Only the blade-surface convection
+  Robin BC is sampled.
+- Data reference: reads real wall temperature only if it is positive and a time
+  column exists. It reports the current limits honestly.
+
+Separate loss weights live in `src/pinn/losses.py`:
+
+```
+total = w_pde * L_pde + w_ic * L_ic + w_bc * L_bc + w_data * L_data
+```
+
+Each term is a mean squared residual normalized by a characteristic scale.
+`w_data` defaults to `0.0`. A non-zero `w_data` with no real data batch raises
+an error.
+
+Run the samplers and loss smoke check:
+
+```bash
+python -m src.pinn.samplers
+python -m src.pinn.stage3_check
+```
+
+## 5. Stage 4: two-stage PINN training
+
+Train the network with Adam and optional L-BFGS refinement:
+
+```bash
+python -m src.pinn.train
+python -m src.pinn.train --adam-steps 50 --lbfgs-iterations 0
+```
+
+Defaults: 1000 Adam steps and 50 L-BFGS iterations, with periodic resampling of
+interior, initial, and boundary points. The data weight is `0.0` because real
+blade wall temperature and transient time are missing.
+
+Outputs:
+- `outputs/logs/train_log.csv` and `outputs/logs/train_summary.json`.
+- `outputs/plots/train_loss_curve.png`.
+- `outputs/checkpoints/best_model.pt` and `outputs/checkpoints/final_model.pt`.
+
+The run is a baseline physics-only demonstration. It is not a validated thermal
+prediction. Its output range can exceed `T_gas` because training is short and
+data-free.
+
+## 6. Stage 5: export T_hat and viewer heatmap
+
+Export `T_hat` on the real processed surface at `t = t_final`:
+
+```bash
+python -m src.pinn.export_surface
+```
+
+Outputs:
+- `data/processed/pinn_surface_temperature.csv` with `T_hat_K` per processed
+  surface point.
+- `data/processed/pinn_surface_temperature_summary.json` with the data limits.
+- `viewer/public/pinn_surface_heatmap.json` with a mesh built from the real
+  processed blade profile loops and per-vertex `T_hat` values.
+
+`T_hat` is a PINN prediction from physics, initial condition, and surface
+convection only. It is not measured blade temperature. Real wall temperature and
+transient time are still missing, so readiness stays `False`.
+
+## 7. React + Three.js blade viewer
 
 The viewer loads `viewer/public/hpt.stl` (copied from the raw CAD STL) and renders
 it on a dark stage with studio lighting, a shadow floor, a glowing dial ring,
 floating dust, an axis marker, and `OrbitControls`. It has buttons for reset
-view, auto-rotate, wireframe, and four surface finishes (steel, titanium,
-chrome, gold). Keys: `R` reset, `A` auto-rotate, `W` wireframe.
+view, auto-rotate, wireframe, heatmap, and four surface finishes (steel,
+titanium, chrome, gold). Keys: `R` reset, `A` auto-rotate, `W` wireframe,
+`H` heatmap.
 
-These finishes are a visual preview only. They do not show temperature data.
+The Heatmap mode loads `viewer/public/pinn_surface_heatmap.json` and shows
+`T_hat` on a mesh built from the real processed blade profiles. The legend and
+note state that this is a PINN prediction, not measured wall temperature. The
+metallic finishes are a visual preview only.
 
 ```bash
 cd viewer
@@ -174,10 +270,9 @@ Open `http://127.0.0.1:5173`. Production build check:
 npm run build
 ```
 
-The component is `viewer/src/BladeViewer.jsx`. Week 2 can add temperature heatmap
-coloring on top of this mesh scaffold.
+The component is `viewer/src/BladeViewer.jsx`.
 
-## 5. Git cleanup on `mohit-week1`
+## 8. Git cleanup on `mohit-week1`
 
 Rename the README typo:
 

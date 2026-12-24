@@ -4,3 +4,4 @@ matplotlib
 python-docx
 torch
 deepxde
+tecio

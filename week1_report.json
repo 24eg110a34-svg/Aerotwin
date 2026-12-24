@@ -94,11 +94,17 @@
       "StaticTemperature[K]",
       "WallTemperature[K]"
     ],
-    "extracted_to_processed": false,
-    "note": "Real temperature fields exist in the raw Tecplot surface files, but no parser has extracted them into data/processed yet. They are the correct source for T; do not use synthetic labels."
+    "extracted_to_processed": true,
+    "note": "Real surface data are extracted to data/processed/hpt_surface_flow.csv. WallTemperature[K] is zero at every point, so no real blade wall temperature is available. StaticTemperature[K] is real gas-side fluid temperature, not solid blade temperature. No transient time t exists. Keep pinn_temperature_training_ready False and the PINN data loss inactive.",
+    "processed_file": "data/processed/hpt_surface_flow.csv",
+    "extraction_rows": 20992,
+    "wall_temperature_nonzero_rows": 0,
+    "wall_temperature_usable": false,
+    "transient_time_available": false
   },
   "next_steps": [
-    "Extract Static Temperature[K] and Wall Temperature[K] (with X, Y, Z in meters) from data/raw/EEE-HPT-2_Stage/ads_results/EEE-HPT-*-SURFDATA.plt.",
+    "The raw SURFDATA files have WallTemperature[K] = 0.0 at all points. Get real blade metal temperature data before using the data loss term.",
+    "StaticTemperature[K] is extracted as real gas-side fluid temperature, not as solid blade temperature. Do not use it as the wall target.",
     "Add real transient time levels t [s]. If only steady CFD exists, document steady-state assumptions before any transient PINN training.",
     "Re-run python -m src.schema_mapping to refresh week1_report.json."
   ]

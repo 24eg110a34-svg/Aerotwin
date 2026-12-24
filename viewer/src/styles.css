@@ -637,6 +637,59 @@ h1 {
   background: linear-gradient(135deg, #ffe08a, #c98f2a);
 }
 
+.heatmap-legend {
+  position: absolute;
+  left: 16px;
+  top: 64px;
+  z-index: 4;
+  width: min(300px, calc(100% - 32px));
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(251, 146, 60, 0.28);
+  background: rgba(6, 11, 20, 0.72);
+  backdrop-filter: blur(10px);
+  color: #e6edf7;
+  font-size: 0.7rem;
+}
+
+.heatmap-legend-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 7px;
+  font-weight: 600;
+}
+
+.heatmap-legend-note {
+  color: #c9ad95;
+  font-weight: 400;
+  font-size: 0.64rem;
+}
+
+.heatmap-legend-bar {
+  height: 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: linear-gradient(
+    90deg,
+    #1e3a8a 0%,
+    #0ea5e9 25%,
+    #facc15 50%,
+    #f97316 75%,
+    #dc2626 100%
+  );
+}
+
+.heatmap-legend-scale {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  color: #b8c9de;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.64rem;
+}
+
 .viewer-state {
   position: absolute;
   inset: 0;
@@ -758,6 +811,10 @@ h1 {
 }
 
 @media (max-width: 600px) {
+  .heatmap-legend {
+    top: 112px;
+  }
+
   .app {
     padding-top: 18px;
   }

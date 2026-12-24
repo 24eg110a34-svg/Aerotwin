@@ -91,7 +91,7 @@ def _detect_temperature_source() -> dict:
             if name not in variables:
                 variables.append(name)
     temperature_variables = [v for v in variables if "temperature" in v.lower()]
-    return {
+    result = {
         "raw_surface_files": [str(p.relative_to(ROOT)).replace("\\", "/") for p in files],
         "variables_detected": variables,
         "temperature_variables_detected": temperature_variables,
@@ -104,6 +104,37 @@ def _detect_temperature_source() -> dict:
             else "No temperature field was detected in the raw files."
         ),
     }
+    summary_path = PROCESSED_DIR / "hpt_surface_flow_summary.json"
+    if summary_path.exists():
+        try:
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            summary = None
+        if summary:
+            wall = summary.get("wall_temperature_k", {})
+            nonzero_wall = int(wall.get("nonzero_rows", 0))
+            result.update(
+                {
+                    "extracted_to_processed": True,
+                    "processed_file": summary.get("processed_file"),
+                    "extraction_rows": summary.get("rows"),
+                    "wall_temperature_nonzero_rows": nonzero_wall,
+                    "wall_temperature_usable": bool(
+                        wall.get("usable_as_wall_temperature", False)
+                    ),
+                    "transient_time_available": bool(
+                        summary.get("transient_time_available", False)
+                    ),
+                    "note": (
+                        "Real surface data are extracted to data/processed/hpt_surface_flow.csv. "
+                        "WallTemperature[K] is zero at every point, so no real blade wall "
+                        "temperature is available. StaticTemperature[K] is real gas-side fluid "
+                        "temperature, not solid blade temperature. No transient time t exists. "
+                        "Keep pinn_temperature_training_ready False and the PINN data loss inactive."
+                    ),
+                }
+            )
+    return result
 
 
 def build_week1_report(geometry: pd.DataFrame) -> dict:
@@ -167,8 +198,10 @@ def build_week1_report(geometry: pd.DataFrame) -> dict:
         },
         "temperature_source": _detect_temperature_source(),
         "next_steps": [
-            "Extract Static Temperature[K] and Wall Temperature[K] (with X, Y, Z in meters) "
-            "from data/raw/EEE-HPT-2_Stage/ads_results/EEE-HPT-*-SURFDATA.plt.",
+            "The raw SURFDATA files have WallTemperature[K] = 0.0 at all points. "
+            "Get real blade metal temperature data before using the data loss term.",
+            "StaticTemperature[K] is extracted as real gas-side fluid temperature, "
+            "not as solid blade temperature. Do not use it as the wall target.",
             "Add real transient time levels t [s]. If only steady CFD exists, document "
             "steady-state assumptions before any transient PINN training.",
             "Re-run python -m src.schema_mapping to refresh week1_report.json.",

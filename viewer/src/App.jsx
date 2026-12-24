@@ -3,9 +3,9 @@ import BladeViewer, { FINISHES } from "./BladeViewer.jsx";
 
 const STATUS_ITEMS = [
   { label: "Geometry mapping", note: "(x, rtheta, r) to (x, y, z)", state: "done" },
-  { label: "Heat PDE and PINN setup", note: "Baseline scripts", state: "done" },
-  { label: "3D blade viewer", note: "This page", state: "done" },
-  { label: "Temperature labels T and time t", note: "Planned for Week 2", state: "pending" },
+  { label: "PINN training and heatmap export", note: "Physics + IC + BC only", state: "done" },
+  { label: "3D blade viewer", note: "Mesh and PINN heatmap modes", state: "done" },
+  { label: "Real wall temperature T and time t", note: "Missing in the raw data", state: "pending" },
 ];
 
 function BrandMark() {
@@ -36,7 +36,7 @@ export default function App() {
     { label: "Triangles", value: formatNumber(stats?.triangles) },
     { label: "Vertices", value: formatNumber(stats?.vertices) },
     { label: "Finish", value: FINISHES[finish]?.label ?? "Steel" },
-    { label: "Source mesh", value: "hpt.stl" },
+    { label: "Source mesh", value: "hpt.stl / PINN" },
   ];
 
   return (
@@ -59,7 +59,7 @@ export default function App() {
           </span>
           <span className="status-pill status-pill-warm">
             <span className="status-dot status-dot-warm" />
-            Heatmap &middot; Week 2
+            PINN heatmap &middot; physics only
           </span>
         </div>
       </header>
@@ -125,9 +125,10 @@ export default function App() {
               ))}
             </ul>
             <p className="panel-footnote">
-              Colors here are a metallic preview. A temperature heatmap will be
-              added after real <code>T</code> labels are extracted from the CFD
-              data.
+              The Heatmap button shows a PINN prediction from physics, initial
+              condition, and surface convection only. Real wall temperature{" "}
+              <code>T</code> and time <code>t</code> are still missing, so this is
+              not measured blade data.
             </p>
           </section>
         </aside>
@@ -136,7 +137,7 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        <span>AeroTwin &middot; Week 1 viewer</span>
+        <span>AeroTwin &middot; Week 2 viewer</span>
         <span>React &middot; Three.js &middot; OrbitControls</span>
       </footer>
     </div>

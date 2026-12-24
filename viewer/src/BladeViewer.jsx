@@ -5,6 +5,33 @@ import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 const MESH_URL = `${import.meta.env.BASE_URL}hpt.stl`;
+const HEATMAP_URL = `${import.meta.env.BASE_URL}pinn_surface_heatmap.json`;
+
+const THERMAL_STOPS = [
+  [0.0, 30, 58, 138],
+  [0.25, 14, 165, 233],
+  [0.5, 250, 204, 21],
+  [0.75, 249, 115, 22],
+  [1.0, 220, 38, 38],
+];
+
+function thermalColor(value) {
+  const t = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+  for (let index = 0; index < THERMAL_STOPS.length - 1; index += 1) {
+    const [t0, r0, g0, b0] = THERMAL_STOPS[index];
+    const [t1, r1, g1, b1] = THERMAL_STOPS[index + 1];
+    if (t <= t1) {
+      const f = (t - t0) / Math.max(t1 - t0, 1e-9);
+      return [
+        (r0 + (r1 - r0) * f) / 255,
+        (g0 + (g1 - g0) * f) / 255,
+        (b0 + (b1 - b0) * f) / 255,
+      ];
+    }
+  }
+  const last = THERMAL_STOPS[THERMAL_STOPS.length - 1];
+  return [last[1] / 255, last[2] / 255, last[3] / 255];
+}
 
 export const FINISHES = {
   steel: { label: "Steel", color: 0x9db2c8, metalness: 0.88, roughness: 0.28 },
@@ -52,6 +79,7 @@ function makeLabelSprite(text, color) {
 
 export default function BladeViewer({
   meshUrl = MESH_URL,
+  heatmapUrl = HEATMAP_URL,
   finish = "steel",
   onFinishChange,
   onStats,
@@ -59,9 +87,11 @@ export default function BladeViewer({
   const mountRef = useRef(null);
   const controlsRef = useRef(null);
   const meshRef = useRef(null);
+  const heatmapMeshRef = useRef(null);
   const resetViewRef = useRef(null);
   const autoRotateRef = useRef(true);
   const wireframeRef = useRef(false);
+  const heatmapVisibleRef = useRef(false);
   const finishRef = useRef(finish);
   const onStatsRef = useRef(onStats);
 
@@ -69,6 +99,28 @@ export default function BladeViewer({
   const [stats, setStats] = useState(null);
   const [autoRotate, setAutoRotate] = useState(true);
   const [wireframe, setWireframe] = useState(false);
+  const [heatmap, setHeatmap] = useState(false);
+  const [heatmapInfo, setHeatmapInfo] = useState(null);
+
+  const publishStats = (payload) => {
+    if (!payload) return;
+    setStats(payload);
+    onStatsRef.current?.(payload);
+  };
+
+  useEffect(() => {
+    heatmapVisibleRef.current = heatmap;
+    if (meshRef.current) meshRef.current.visible = !heatmap;
+    if (heatmapMeshRef.current) {
+      heatmapMeshRef.current.visible = heatmap;
+      heatmapMeshRef.current.material.wireframe = wireframeRef.current;
+      if (heatmap) publishStats(heatmapMeshRef.current.userData.stats);
+    }
+    if (!heatmap && meshRef.current) {
+      publishStats(meshRef.current.userData.stats);
+    }
+    resetViewRef.current?.();
+  }, [heatmap]);
 
   onStatsRef.current = onStats;
 
@@ -83,6 +135,9 @@ export default function BladeViewer({
     wireframeRef.current = wireframe;
     if (meshRef.current) {
       meshRef.current.material.wireframe = wireframe;
+    }
+    if (heatmapMeshRef.current) {
+      heatmapMeshRef.current.material.wireframe = wireframe;
     }
   }, [wireframe]);
 
@@ -115,6 +170,8 @@ export default function BladeViewer({
         setAutoRotate((value) => !value);
       } else if (key === "w") {
         setWireframe((value) => !value);
+      } else if (key === "h") {
+        setHeatmap((value) => !value);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -349,6 +406,7 @@ export default function BladeViewer({
     };
 
     let mesh = null;
+    let heatmapMesh = null;
     let disposed = false;
     let frameId = 0;
     const view = { width: 1, height: 1 };
@@ -392,6 +450,13 @@ export default function BladeViewer({
         mesh.receiveShadow = true;
         mesh.position.y = size.y * 0.5 + 0.04;
         mesh.scale.setScalar(0.88);
+        mesh.visible = !heatmapVisibleRef.current;
+        const positionCount = geometry.attributes.position.count;
+        const statsPayload = {
+          triangles: positionCount / 3,
+          vertices: positionCount,
+        };
+        mesh.userData.stats = statsPayload;
         scene.add(mesh);
         meshRef.current = mesh;
 
@@ -401,13 +466,7 @@ export default function BladeViewer({
         controls.autoRotate = autoRotateRef.current;
         frameView();
 
-        const positionCount = geometry.attributes.position.count;
-        const statsPayload = {
-          triangles: positionCount / 3,
-          vertices: positionCount,
-        };
-        setStats(statsPayload);
-        onStatsRef.current?.(statsPayload);
+        publishStats(statsPayload);
         setStatus("ready");
       },
       undefined,
@@ -415,6 +474,68 @@ export default function BladeViewer({
         if (!disposed) setStatus("error");
       }
     );
+
+    fetch(heatmapUrl)
+      .then((response) => {
+        if (!response.ok) throw new Error(`Heatmap request failed: ${response.status}`);
+        return response.json();
+      })
+      .then((data) => {
+        if (disposed) return;
+        const metadata = data.metadata ?? {};
+        const temperatures = data.temperatures_k ?? [];
+        const minT = Number(metadata.min_temperature_k ?? 0);
+        const maxT = Number(metadata.max_temperature_k ?? 1);
+        const span = Math.max(maxT - minT, 1e-6);
+        const colors = new Float32Array(temperatures.length * 3);
+        for (let index = 0; index < temperatures.length; index += 1) {
+          const color = thermalColor((temperatures[index] - minT) / span);
+          colors[index * 3] = color[0];
+          colors[index * 3 + 1] = color[1];
+          colors[index * 3 + 2] = color[2];
+        }
+        const heatGeometry = new THREE.BufferGeometry();
+        heatGeometry.setAttribute(
+          "position",
+          new THREE.BufferAttribute(new Float32Array(data.positions ?? []), 3)
+        );
+        heatGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+        heatGeometry.setIndex(data.triangles ?? []);
+        heatGeometry.computeVertexNormals();
+        heatGeometry.computeBoundingBox();
+        const heatSize = new THREE.Vector3();
+        heatGeometry.boundingBox.getSize(heatSize);
+        const heatMaterial = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          metalness: 0.12,
+          roughness: 0.55,
+          envMapIntensity: 0.7,
+          side: THREE.DoubleSide,
+          wireframe: wireframeRef.current,
+        });
+        heatmapMesh = new THREE.Mesh(heatGeometry, heatMaterial);
+        heatmapMesh.castShadow = true;
+        heatmapMesh.receiveShadow = true;
+        heatmapMesh.position.y = heatSize.y * 0.5 + 0.04;
+        heatmapMesh.scale.setScalar(Number(metadata.viewer_base_scale ?? 0.88));
+        heatmapMesh.visible = heatmapVisibleRef.current;
+        heatmapMesh.userData.stats = {
+          triangles: Math.floor((data.triangles?.length ?? 0) / 3),
+          vertices: Math.floor((data.positions?.length ?? 0) / 3),
+        };
+        scene.add(heatmapMesh);
+        heatmapMeshRef.current = heatmapMesh;
+        setHeatmapInfo({
+          minTemperature: minT,
+          maxTemperature: maxT,
+          timeS: Number(metadata.time_s ?? 0),
+          note: metadata.note ?? "",
+        });
+        if (heatmapVisibleRef.current) publishStats(heatmapMesh.userData.stats);
+      })
+      .catch(() => {
+        if (!disposed) setHeatmapInfo(null);
+      });
 
     const resize = () => {
       const width = mount.clientWidth || 1;
@@ -445,6 +566,10 @@ export default function BladeViewer({
       if (mesh && mesh.scale.x < 1) {
         const next = Math.min(1, mesh.scale.x + (1 - mesh.scale.x) * Math.min(1, delta * 6));
         mesh.scale.setScalar(next);
+      }
+      if (heatmapMesh && heatmapMesh.scale.x < 1) {
+        const next = Math.min(1, heatmapMesh.scale.x + (1 - heatmapMesh.scale.x) * Math.min(1, delta * 6));
+        heatmapMesh.scale.setScalar(next);
       }
 
       renderer.clear();
@@ -480,6 +605,11 @@ export default function BladeViewer({
         mesh.geometry.dispose();
         mesh.material.dispose();
       }
+      if (heatmapMesh) {
+        scene.remove(heatmapMesh);
+        heatmapMesh.geometry.dispose();
+        heatmapMesh.material.dispose();
+      }
       ground.geometry.dispose();
       ground.material.dispose();
       grid.geometry.dispose();
@@ -504,9 +634,10 @@ export default function BladeViewer({
       }
       controlsRef.current = null;
       meshRef.current = null;
+      heatmapMeshRef.current = null;
       resetViewRef.current = null;
     };
-  }, [meshUrl]);
+  }, [meshUrl, heatmapUrl]);
 
   return (
     <section className="viewer-card" aria-label="3D blade viewer">
@@ -514,8 +645,16 @@ export default function BladeViewer({
 
       <div className="viewer-toolbar">
         <div className="viewer-overlay viewer-overlay-top">
-          <span className="viewer-chip">HPT blade mesh</span>
-          <span className="viewer-chip viewer-chip-muted">hpt.stl</span>
+          <span className="viewer-chip">
+            {heatmap ? "PINN surface heatmap" : "HPT blade mesh"}
+          </span>
+          <span className="viewer-chip viewer-chip-muted">
+            {heatmap
+              ? heatmapInfo
+                ? `t = ${heatmapInfo.timeS.toFixed(2)} s`
+                : "loading heatmap"
+              : "hpt.stl"}
+          </span>
         </div>
 
         <div className="viewer-controls">
@@ -543,25 +682,35 @@ export default function BladeViewer({
             >
               Wireframe
             </button>
+            <button
+              type="button"
+              className={`viewer-button ${heatmap ? "is-active" : ""}`}
+              onClick={() => setHeatmap((value) => !value)}
+              aria-pressed={heatmap}
+            >
+              Heatmap
+            </button>
           </div>
 
-          <div className="finish-group" role="group" aria-label="Surface finish">
-            {FINISH_ORDER.map((key) => {
-              const preset = FINISHES[key];
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  className={`finish-button ${finish === key ? "is-active" : ""}`}
-                  onClick={() => onFinishChange?.(key)}
-                  aria-pressed={finish === key}
-                >
-                  <span className="finish-dot" data-finish={key} aria-hidden="true" />
-                  {preset.label}
-                </button>
-              );
-            })}
-          </div>
+          {!heatmap && (
+            <div className="finish-group" role="group" aria-label="Surface finish">
+              {FINISH_ORDER.map((key) => {
+                const preset = FINISHES[key];
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`finish-button ${finish === key ? "is-active" : ""}`}
+                    onClick={() => onFinishChange?.(key)}
+                    aria-pressed={finish === key}
+                  >
+                    <span className="finish-dot" data-finish={key} aria-hidden="true" />
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
@@ -578,11 +727,26 @@ export default function BladeViewer({
         </div>
       )}
 
+      {heatmap && heatmapInfo && (
+        <div className="heatmap-legend" aria-label="Temperature color scale">
+          <div className="heatmap-legend-head">
+            <span>PINN prediction T_hat [K]</span>
+            <span className="heatmap-legend-note">physics + initial + surface BC only</span>
+          </div>
+          <div className="heatmap-legend-bar" aria-hidden="true" />
+          <div className="heatmap-legend-scale">
+            <span>{heatmapInfo.minTemperature.toFixed(1)} K</span>
+            <span>t = {heatmapInfo.timeS.toFixed(2)} s</span>
+            <span>{heatmapInfo.maxTemperature.toFixed(1)} K</span>
+          </div>
+        </div>
+      )}
+
       <div className="viewer-overlay viewer-overlay-bottom">
         <span className="viewer-hint">
           Drag to orbit &middot; Scroll to zoom &middot; Right-drag to pan
           <span className="viewer-keys">
-            <kbd>R</kbd> reset <kbd>A</kbd> rotate <kbd>W</kbd> wire
+            <kbd>R</kbd> reset <kbd>A</kbd> rotate <kbd>W</kbd> wire <kbd>H</kbd> heatmap
           </span>
         </span>
         {stats && (
