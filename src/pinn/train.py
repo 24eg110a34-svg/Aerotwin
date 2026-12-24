@@ -147,6 +147,23 @@ def _checkpoint_payload(
             "num_hidden_layers": train_config.num_hidden_layers,
             "activation": train_config.activation,
         },
+        "normalization": {
+            "inputs": {
+                "columns": ["x_m", "y_m", "z_m", "t_s"],
+                "center": [float(v) for v in model.center.detach().cpu()],
+                "half_range": [float(v) for v in model.half_range.detach().cpu()],
+                "formula": "(coords - center) / half_range",
+            },
+            "output": {
+                "units": "K",
+                "t_ref_k": float(model.t_ref.detach().cpu()),
+                "t_scale_k": float(model.t_scale.detach().cpu()),
+                "formula": "T_hat = t_ref_k + t_scale_k * raw",
+            },
+            "persisted_in": (
+                "model_state_dict buffers center, half_range, t_ref, t_scale"
+            ),
+        },
         "pde_config": asdict(pde_config),
         "loss_weights": asdict(weights),
         "training": {

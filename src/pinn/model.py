@@ -19,6 +19,8 @@ class TemperatureMLP(nn.Module):
     Inputs are physical coordinates (x, y, z) in meters and time t in seconds.
     The network normalizes inputs to [-1, 1] and returns T_hat in Kelvin.
     Defaults center the output on the initial temperature T_initial.
+    Input scalers (center, half_range) and output scalers (t_ref, t_scale) are
+    registered buffers, so they are saved in and restored from checkpoints.
     """
 
     def __init__(

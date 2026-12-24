@@ -12,6 +12,8 @@ Checks:
 4. Changing the separate weights changes the total loss as expected.
 5. Backpropagation reaches the network parameters.
 6. A non-zero w_data with no data batch raises an error.
+7. Input/output scalers are finite with expected shapes, and a state-dict
+   save/load round trip keeps them and the model output unchanged.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ from src.pinn.losses import (
     compute_pinn_losses,
 )
 from src.pinn.model import TemperatureMLP
-from src.pinn.physics import HeatPDEConfig
+from src.pinn.physics import HeatPDEConfig, InputNormalizer
 from src.pinn.samplers import (
     SamplerConfig,
     load_data_reference,
@@ -36,6 +38,83 @@ from src.pinn.samplers import (
     sample_interior,
     surface_geometry_summary,
 )
+
+
+def _check_normalization(config: HeatPDEConfig, dtype, batch) -> bool:
+    """Check input/output scalers: finite, shapes, and save/load persistence."""
+    import tempfile
+    from pathlib import Path
+
+    import numpy as np
+
+    model = TemperatureMLP(config=config).to(dtype=dtype)
+    bounds = config.bounds_si()
+    keys = ("x", "y", "z", "t")
+    center = np.array([0.5 * (bounds[k][0] + bounds[k][1]) for k in keys])
+    half_range = np.array([0.5 * (bounds[k][1] - bounds[k][0]) for k in keys])
+
+    center_buf = model.center.detach().cpu().numpy()
+    half_buf = model.half_range.detach().cpu().numpy()
+    if center_buf.shape != (4,) or half_buf.shape != (4,):
+        print("FAIL: input scaler buffers must have shape (4,)")
+        return False
+    if not (np.isfinite(center_buf).all() and np.isfinite(half_buf).all()):
+        print("FAIL: input scaler buffers contain NaN or Inf")
+        return False
+    if not (
+        np.isfinite(float(model.t_ref)) and np.isfinite(float(model.t_scale))
+    ):
+        print("FAIL: output scaler buffers contain NaN or Inf")
+        return False
+    if (half_buf <= 0).any() or not float(model.t_scale) > 0:
+        print("FAIL: scaler scale values must be positive")
+        return False
+    if not (
+        np.allclose(center_buf, center, rtol=1e-5, atol=1e-6)
+        and np.allclose(half_buf, half_range, rtol=1e-5, atol=1e-6)
+    ):
+        print("FAIL: input scaler buffers do not match bounds_si()")
+        return False
+
+    coords = (
+        torch.cat([batch.x, batch.y, batch.z, batch.t], dim=-1)
+        .detach()
+        .cpu()
+        .numpy()
+    )
+    normalized, _, _ = InputNormalizer(bounds).normalize_numpy(coords)
+    if not np.isfinite(normalized).all() or np.max(np.abs(normalized)) > 1.0 + 1e-9:
+        print("FAIL: normalized inputs are non-finite or outside [-1, 1]")
+        return False
+
+    x, y, z, t = (
+        batch.x.to(dtype),
+        batch.y.to(dtype),
+        batch.z.to(dtype),
+        batch.t.to(dtype),
+    )
+    with torch.no_grad():
+        temp = model(x, y, z, t)
+    if tuple(temp.shape) != (len(batch), 1) or not torch.isfinite(temp).all():
+        print("FAIL: model output has wrong shape or non-finite values")
+        return False
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "scaler_roundtrip.pt"
+        torch.save({"model_state_dict": model.state_dict()}, path)
+        payload = torch.load(path, map_location="cpu", weights_only=True)
+        reloaded = TemperatureMLP(config=config).to(dtype=dtype)
+        reloaded.load_state_dict(payload["model_state_dict"])
+    for name in ("center", "half_range", "t_ref", "t_scale"):
+        if not torch.equal(getattr(reloaded, name), getattr(model, name)):
+            print(f"FAIL: scaler buffer '{name}' changed after save/load")
+            return False
+    with torch.no_grad():
+        if not torch.allclose(model(x, y, z, t), reloaded(x, y, z, t)):
+            print("FAIL: save/load round trip changed model output")
+            return False
+    print("normalization: finite, shapes OK, scaler round trip OK")
+    return True
 
 
 def main() -> int:
@@ -93,6 +172,8 @@ def main() -> int:
         return 1
 
     model = TemperatureMLP(config=config).to(dtype=dtype)
+    if not _check_normalization(config, dtype, interior):
+        return 1
     weights = LossWeights(w_pde=1.0, w_ic=1.0, w_bc=1.0, w_data=0.0)
     losses = compute_pinn_losses(model, inputs, config, weights)
     values = {name: float(value.detach()) for name, value in losses.items()}

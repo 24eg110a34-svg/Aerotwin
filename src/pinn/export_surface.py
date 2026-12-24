@@ -53,6 +53,11 @@ def _load_model(checkpoint_path: Path) -> tuple[TemperatureMLP, dict]:
         config=pde_config,
     ).to(dtype=torch.float64)
     model.load_state_dict(checkpoint["model_state_dict"])
+    for name in ("center", "half_range", "t_ref", "t_scale"):
+        if not torch.isfinite(getattr(model, name)).all():
+            raise ValueError(f"Checkpoint has non-finite scaler buffer '{name}'")
+    if (model.half_range <= 0).any() or not float(model.t_scale) > 0:
+        raise ValueError("Checkpoint has a non-positive scaler scale")
     model.eval()
     return model, checkpoint
 
