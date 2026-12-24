@@ -15,4 +15,3 @@ __pycache__/
 .venv/
 viewer/node_modules/
 viewer/dist/
-.freebuff/
