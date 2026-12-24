@@ -166,6 +166,14 @@ def heat_residual(model, x, y, z, t, alpha: float):
     The model must accept (x, y, z, t) and return T_hat with shape [N, 1].
     """
     torch = _torch()
+    for name, tensor in (("x", x), ("y", y), ("z", z), ("t", t)):
+        if not tensor.requires_grad:
+            raise ValueError(
+                f"Input '{name}' must have requires_grad=True for PDE autograd "
+                "derivatives."
+            )
+        if tensor.ndim != 2 or tensor.shape[1] != 1:
+            raise ValueError(f"Input '{name}' must have shape [N, 1].")
     temp = model(x, y, z, t)
     if temp.ndim == 1:
         temp = temp.unsqueeze(-1)

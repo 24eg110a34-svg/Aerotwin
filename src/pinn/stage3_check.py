@@ -14,6 +14,8 @@ Checks:
 6. A non-zero w_data with no data batch raises an error.
 7. Input/output scalers are finite with expected shapes, and a state-dict
    save/load round trip keeps them and the model output unchanged.
+8. The autograd Laplacian matches a smooth sinusoidal heat-equation solution;
+   first and second derivatives are non-zero, finite, and keep the graph.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ from src.pinn.losses import (
     compute_pinn_losses,
 )
 from src.pinn.model import TemperatureMLP
-from src.pinn.physics import HeatPDEConfig, InputNormalizer
+from src.pinn.physics import HeatPDEConfig, InputNormalizer, heat_residual
 from src.pinn.samplers import (
     SamplerConfig,
     load_data_reference,
@@ -117,6 +119,109 @@ def _check_normalization(config: HeatPDEConfig, dtype, batch) -> bool:
     return True
 
 
+def _check_autograd_laplacian(config: HeatPDEConfig, dtype) -> bool:
+    """Check autograd first and second derivatives on a smooth test field."""
+    kx, ky, kz, amplitude = 30.0, 20.0, 25.0, 150.0
+    k2 = kx * kx + ky * ky + kz * kz
+
+    class SmoothField(torch.nn.Module):
+        def forward(self, x, y, z, t):
+            spatial = torch.sin(kx * x) * torch.sin(ky * y) * torch.sin(kz * z)
+            wave = torch.exp(-config.alpha * k2 * t)
+            return config.t_initial + amplitude * wave * spatial
+
+    bounds = config.bounds_si()
+    generator = torch.Generator().manual_seed(7)
+    coords = []
+    for key in ("x", "y", "z", "t"):
+        low, high = bounds[key]
+        sample = torch.rand(64, 1, generator=generator, dtype=dtype)
+        coords.append((low + (high - low) * sample).requires_grad_(True))
+    x, y, z, t = coords
+    if not all(tensor.requires_grad for tensor in coords):
+        print("FAIL: input tensors do not have requires_grad=True")
+        return False
+
+    field = SmoothField()
+    temp = field(x, y, z, t)
+    ones = torch.ones_like(temp)
+    first = {
+        name: torch.autograd.grad(temp, tensor, ones, create_graph=True)[0]
+        for name, tensor in (("x", x), ("y", y), ("z", z), ("t", t))
+    }
+    if any(
+        value is None
+        or not torch.isfinite(value).all()
+        or float(value.detach().abs().max()) <= 0.0
+        for value in first.values()
+    ):
+        print("FAIL: first derivatives are None, zero, or non-finite")
+        return False
+
+    second = {
+        axis: torch.autograd.grad(first[axis], tensor, ones, create_graph=True)[0]
+        for axis, tensor in (("x", x), ("y", y), ("z", z))
+    }
+    if any(
+        value is None
+        or not torch.isfinite(value).all()
+        or float(value.detach().abs().max()) <= 0.0
+        for value in second.values()
+    ):
+        print("FAIL: second derivatives are None, zero, or non-finite")
+        return False
+
+    wave = amplitude * torch.exp(-config.alpha * k2 * t)
+    spatial = torch.sin(kx * x) * torch.sin(ky * y) * torch.sin(kz * z)
+    exact_second = {
+        "x": -(kx * kx) * wave * spatial,
+        "y": -(ky * ky) * wave * spatial,
+        "z": -(kz * kz) * wave * spatial,
+    }
+    for axis in ("x", "y", "z"):
+        scale = float(exact_second[axis].detach().abs().max())
+        error = float((second[axis] - exact_second[axis]).detach().abs().max()) / scale
+        if error > 1e-8:
+            print(f"FAIL: d2T/d{axis}2 does not match the analytical value")
+            return False
+
+    laplacian = second["x"] + second["y"] + second["z"]
+    exact_laplacian = -(kx * kx + ky * ky + kz * kz) * wave * spatial
+    laplacian_error = float(
+        (laplacian - exact_laplacian).detach().abs().max()
+    ) / float(exact_laplacian.detach().abs().max())
+    if laplacian_error > 1e-8:
+        print("FAIL: Laplacian does not match the analytical value")
+        return False
+
+    residual = heat_residual(field, x, y, z, t, config.alpha)
+    if residual is None or tuple(residual.shape) != (len(x), 1):
+        print("FAIL: heat_residual returned None or wrong shape")
+        return False
+    if not torch.isfinite(residual).all():
+        print("FAIL: heat_residual returned NaN or Inf")
+        return False
+    residual_scale = amplitude * config.alpha * k2
+    residual_error = float(residual.detach().abs().max()) / residual_scale
+    if residual_error > 1e-8:
+        print("FAIL: heat_residual is not near zero for the exact solution")
+        return False
+
+    if not laplacian.requires_grad:
+        print("FAIL: second derivatives did not keep the autograd graph")
+        return False
+    third = torch.autograd.grad(laplacian.sum(), x, allow_unused=True)[0]
+    if third is None or not torch.isfinite(third).all():
+        print("FAIL: third derivative through the second-derivative graph failed")
+        return False
+
+    print(
+        "autograd laplacian: non-zero finite second derivatives, "
+        f"max residual error {residual_error:.2e}"
+    )
+    return True
+
+
 def main() -> int:
     torch.manual_seed(0)
     config = HeatPDEConfig()
@@ -173,6 +278,8 @@ def main() -> int:
 
     model = TemperatureMLP(config=config).to(dtype=dtype)
     if not _check_normalization(config, dtype, interior):
+        return 1
+    if not _check_autograd_laplacian(config, dtype):
         return 1
     weights = LossWeights(w_pde=1.0, w_ic=1.0, w_bc=1.0, w_data=0.0)
     losses = compute_pinn_losses(model, inputs, config, weights)
