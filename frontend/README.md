@@ -1,16 +1,147 @@
-# React + Vite
+# AeroTwin — 3D Mesh & Heatmap UI
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Overview
 
-Currently, two official plugins are available:
+This module is my contribution to AeroTwin, a group project focused on Physics-Informed Neural Networks (PINNs) for turbine simulation.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+My assigned responsibility is **3D Mesh & Heatmap UI (Member 4)**. The frontend provides an interactive 3D view of turbine blade geometry and visualises PINN-predicted surface temperature distributions.
 
-## React Compiler
+## Technologies Used
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- React
+- Vite
+- Three.js
+- React Three Fiber
+- Drei
+- Python
+- NumPy
 
-## Expanding the ESLint configuration
+## Features
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+### 1. 3D Turbine Blade Viewer
+- Loads the original turbine blade STL model.
+- Uses Three.js STLLoader for geometry loading.
+- Centres and scales the geometry for visualisation.
+- Supports interactive 3D viewing.
+
+### 2. PINN Temperature Heatmap
+- Loads exported surface geometry and predicted temperature values from JSON.
+- Builds a 3D surface using vertex positions and triangle indices.
+- Maps temperature values to vertex colours.
+- Uses computed surface normals for lighting.
+
+### 3. Temperature Colour Mapping
+
+The heatmap uses a five-stop gradient:
+
+- Blue
+- Cyan
+- Yellow
+- Orange
+- Red
+
+### 4. Component Selection
+
+The interface supports viewing:
+- All sections
+- Rotor 1
+- Rotor 2
+- Stator 1
+- Stator 2
+
+### 5. Component Inspector
+
+Displays geometry and temperature information, including:
+- Vertex count
+- Triangle count
+- Profile count
+- Minimum temperature
+- Maximum temperature
+- Average temperature
+
+### 6. View Toggle
+
+Allows switching between the original turbine blade viewer and the PINN temperature heatmap.
+
+## Project Structure
+
+```text
+AeroTwin/
+├── frontend/
+│   ├── public/
+│   │   ├── models/
+│   │   │   └── hpt.stl
+│   │   └── pinn_surface_heatmap.json
+│   └── src/
+│       ├── components/
+│       │   ├── TurbineBlade.jsx
+│       │   └── TurbineHeatmap.jsx
+│       └── App.jsx
+└── src/
+    └── pinn/
+        └── export_surface.py
+```
+
+## PINN Surface Data Export
+
+The Python export script prepares the surface data for frontend visualisation.
+
+It processes turbine geometry, evaluates the PINN model at surface points, constructs vertex and triangle data, and exports the resulting information as JSON.
+
+The frontend reads the exported data to render the temperature distribution.
+
+## Setup and Run
+
+### Prerequisites
+- Node.js
+- npm
+
+### Install dependencies
+
+From the frontend directory:
+
+```bash
+npm install
+```
+
+### Start development server
+
+```bash
+npm run dev
+```
+
+### Build for production
+
+```bash
+npm run build
+```
+
+## Current Visualisation Data
+
+The current exported heatmap dataset contains:
+
+- Vertices: 19,000
+- Triangles: 30,000
+- Minimum predicted temperature: approximately 397.82 K
+- Maximum predicted temperature: approximately 2,033.39 K
+- Average predicted temperature: approximately 1,330.85 K
+
+These values describe the current exported dataset and may change when the model or data is updated.
+
+## Limitations
+
+- Heatmap values represent PINN predictions, not measured temperatures.
+- Predictions have not yet been independently validated.
+- The available training data has limitations, including missing blade-wall temperature and transient-time measurements.
+- Exact geometric alignment between the original STL viewer and the separately generated heatmap surface still requires verification.
+
+## Future Improvements
+
+- Verify alignment between the STL geometry and PINN surface.
+- Improve rendering performance for larger datasets.
+- Expand component inspection and visualisation controls.
+- Integrate the module more closely with the main AeroTwin application.
+
+## Contribution
+
+This module represents my individual contribution to the AeroTwin group project, focusing on the 3D turbine blade viewer, PINN temperature heatmap, component selection, and frontend visualisation.
