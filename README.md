@@ -33,9 +33,6 @@ data/processed/hpt_geometry_xyz.csv  # mapped 3D Cartesian geometry (inch)
 outputs/logs/                # train_log.csv and train_summary.json
 outputs/plots/               # loss curves and PDE residual slice
 outputs/checkpoints/         # best_model.pt and final_model.pt
-src/data_inspection.py       # raw CFD/CAD file discovery
-src/data_preprocessing.py    # geometry parsing and cleaning
-src/visualization.py         # 2D Matplotlib plots
 src/schema_mapping.py        # (x, rtheta, r) -> (x, y, z) and readiness report
 src/extract_surface_temperature.py  # raw SURFDATA -> data/processed/hpt_surface_flow.csv
 src/pinn/physics.py          # heat PDE, units, IC, BC, torch residual
