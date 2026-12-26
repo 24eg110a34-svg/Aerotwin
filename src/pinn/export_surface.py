@@ -10,6 +10,9 @@ temperatures.  The viewer JSON builds a mesh from the real processed blade
 profile loops (original loop order from the raw CSV files) and colors each
 vertex by T_hat at t = t_final.
 
+All output paths are built with pathlib.Path, every parent directory is
+created on demand, and the run ends with a short list of saved file paths.
+
 Run from the repo root:
     python -m src.pinn.export_surface
 """
@@ -37,6 +40,21 @@ OUT_VIEWER = ROOT / "viewer" / "public" / "pinn_surface_heatmap.json"
 
 VIEWER_MAX_DIM = 3.2
 VIEWER_BASE_SCALE = 0.88
+
+
+def _relative_path(path: Path) -> str:
+    """Return a POSIX-style path relative to the repo root when possible."""
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _print_saved_paths(paths: dict[str, Path]) -> None:
+    """Print one concise CLI summary of saved file paths."""
+    print("Saved file paths:")
+    for label, path in paths.items():
+        print(f"  {label}: {_relative_path(path)}")
 
 
 def _load_model(checkpoint_path: Path) -> tuple[TemperatureMLP, dict]:
@@ -239,21 +257,21 @@ def export_surface(
 
     viewer_payload = _build_viewer_payload(loops, loop_temperatures)
     viewer_payload["metadata"]["time_s"] = time_value
-    viewer_payload["metadata"]["checkpoint"] = str(checkpoint_path.relative_to(ROOT)).replace("\\", "/")
+    viewer_payload["metadata"]["checkpoint"] = _relative_path(checkpoint_path)
     out_viewer.parent.mkdir(parents=True, exist_ok=True)
     out_viewer.write_text(
         json.dumps(viewer_payload, separators=(",", ":")) + "\n", encoding="utf-8"
     )
 
     summary = {
-        "checkpoint": str(checkpoint_path.relative_to(ROOT)).replace("\\", "/"),
+        "checkpoint": _relative_path(checkpoint_path),
         "time_s": time_value,
         "time_note": (
             "t_final is a baseline time window from HeatPDEConfig; no measured "
             "transient time exists in the raw data."
         ),
-        "processed_csv": str(out_csv.relative_to(ROOT)).replace("\\", "/"),
-        "viewer_heatmap_json": str(out_viewer.relative_to(ROOT)).replace("\\", "/"),
+        "processed_csv": _relative_path(out_csv),
+        "viewer_heatmap_json": _relative_path(out_viewer),
         "surface_points": int(len(geometry)),
         "temperature_k": {
             "min": float(temperatures.min()),
@@ -277,9 +295,13 @@ def export_surface(
     out_summary.parent.mkdir(parents=True, exist_ok=True)
     out_summary.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
 
-    print(f"Wrote {out_csv.relative_to(ROOT)} ({len(export_frame)} rows)")
-    print(f"Wrote {out_summary.relative_to(ROOT)}")
-    print(f"Wrote {out_viewer.relative_to(ROOT)}")
+    _print_saved_paths(
+        {
+            "surface_csv": out_csv,
+            "surface_summary_json": out_summary,
+            "viewer_heatmap_json": out_viewer,
+        }
+    )
     print(
         "T_hat surface [K]:",
         f"min={temperatures.min():.2f} max={temperatures.max():.2f} mean={temperatures.mean():.2f}",

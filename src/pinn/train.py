@@ -12,6 +12,9 @@ surface convection boundary condition only.
 The loss terms pde_loss, ic_loss, bc_loss, and data_loss are printed and
 saved separately in the training and validation logs.
 
+All artifact paths are built with pathlib.Path under outputs/ (created on
+demand), and the run ends with a short list of saved file paths.
+
 Outputs:
     outputs/logs/train_log.csv
     outputs/logs/train_summary.json
@@ -74,6 +77,21 @@ def _split_losses(losses: dict[str, float]) -> dict[str, float]:
     for source, name in LOSS_SOURCE_KEYS:
         split[name] = float(losses[source])
     return split
+
+
+def _relative_path(path: Path) -> str:
+    """Return a POSIX-style path relative to the repo root when possible."""
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _print_saved_paths(paths: dict[str, Path]) -> None:
+    """Print one concise CLI summary of saved file paths."""
+    print("Saved file paths:")
+    for label, path in paths.items():
+        print(f"  {label}: {_relative_path(path)}")
 
 
 def _format_losses(values: dict[str, float]) -> str:
@@ -448,11 +466,14 @@ def train(
         final_values,
     )
 
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
-    PLOT_DIR.mkdir(parents=True, exist_ok=True)
-
     log_path = LOG_DIR / "train_log.csv"
+    summary_path = LOG_DIR / "train_summary.json"
+    best_path = CHECKPOINT_DIR / "best_model.pt"
+    final_path = CHECKPOINT_DIR / "final_model.pt"
+    plot_path = PLOT_DIR / "train_loss_curve.png"
+    for path in (log_path, summary_path, best_path, final_path, plot_path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+
     with log_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
             handle,
@@ -461,15 +482,12 @@ def train(
         writer.writeheader()
         writer.writerows(rows)
 
-    best_path = CHECKPOINT_DIR / "best_model.pt"
-    final_path = CHECKPOINT_DIR / "final_model.pt"
     if best_payload is not None:
         _save_checkpoint(best_path, best_payload)
     else:
         _save_checkpoint(best_path, final_payload)
     _save_checkpoint(final_path, final_payload)
 
-    plot_path = PLOT_DIR / "train_loss_curve.png"
     _write_plot(rows, plot_path, train_config.adam_steps)
 
     summary = {
@@ -507,11 +525,11 @@ def train(
         "best_checkpoint_row": best_row,
         "wall_time_s": elapsed,
         "outputs": {
-            "log_csv": str(log_path.relative_to(ROOT)).replace("\\", "/"),
-            "plot_png": str(plot_path.relative_to(ROOT)).replace("\\", "/"),
-            "best_checkpoint": str(best_path.relative_to(ROOT)).replace("\\", "/"),
-            "final_checkpoint": str(final_path.relative_to(ROOT)).replace("\\", "/"),
-            "summary_json": str((LOG_DIR / "train_summary.json").relative_to(ROOT)).replace("\\", "/"),
+            "log_csv": _relative_path(log_path),
+            "plot_png": _relative_path(plot_path),
+            "best_checkpoint": _relative_path(best_path),
+            "final_checkpoint": _relative_path(final_path),
+            "summary_json": _relative_path(summary_path),
         },
         "pinn_temperature_training_ready": False,
         "limits": [
@@ -523,14 +541,17 @@ def train(
             "The prediction range is not physically validated and can exceed T_gas because training is short and data-free.",
         ],
     }
-    summary_path = LOG_DIR / "train_summary.json"
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
 
-    print(f"Wrote {log_path.relative_to(ROOT)}")
-    print(f"Wrote {summary_path.relative_to(ROOT)}")
-    print(f"Wrote {plot_path.relative_to(ROOT)}")
-    print(f"Wrote {best_path.relative_to(ROOT)}")
-    print(f"Wrote {final_path.relative_to(ROOT)}")
+    _print_saved_paths(
+        {
+            "log_csv": log_path,
+            "summary_json": summary_path,
+            "loss_plot": plot_path,
+            "best_checkpoint": best_path,
+            "final_checkpoint": final_path,
+        }
+    )
     print(
         "final losses:",
         {k: round(v, 6) for k, v in validation_values.items()},
