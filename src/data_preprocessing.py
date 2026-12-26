@@ -17,7 +17,6 @@ def read_csv_any(path, **options):
 
 
 def extract_zip(zip_path, out_folder):
-    #unziping
     out_folder = Path(out_folder).resolve()
     out_folder.mkdir(parents=True, exist_ok=True)
     count = 0
@@ -50,14 +49,9 @@ def find_geometry_files(folder):
 
 
 def read_table(path):
-    # read a csv file
     df = read_csv_any(path)
-
-    
     if df.shape[1] == 1:
         df = read_csv_any(path, sep=None, engine="python")
-
-  
     try:
         float(str(df.columns[0]))
         df = read_csv_any(path, header=None, sep=None, engine="python")
@@ -67,7 +61,7 @@ def read_table(path):
 
 
 def read_blade_csv(path):
-    # return a table with columns x, rtheta, r
+    """Return a table with columns x, rtheta, r."""
     df = read_table(path)
 
     x_pos = None
@@ -83,7 +77,7 @@ def read_blade_csv(path):
             r_pos = i
 
     if x_pos is None or rtheta_pos is None or r_pos is None:
-        # could not match the names, so use column order: x, rtheta, r
+        # Fall back to the standard column order (x, rtheta, r).
         if df.shape[1] < 3:
             raise ValueError("Need at least 3 columns in " + Path(path).name)
         x_pos, rtheta_pos, r_pos = 0, 1, 2

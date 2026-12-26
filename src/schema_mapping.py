@@ -49,11 +49,6 @@ def map_geometry_to_cartesian(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def _clean_output(df: pd.DataFrame) -> pd.DataFrame:
-    columns = ["x", "y", "z", "r", "theta_rad", "rtheta", "component", "stage", "profile"]
-    return df[columns].reset_index(drop=True)
-
-
 def _detect_plt_variables(path: Path) -> list[str]:
     """Read variable names from the ASCII header of a Tecplot binary .plt file."""
     raw = path.read_bytes()[:4096]
@@ -214,7 +209,8 @@ def main() -> None:
     geometry = pd.read_csv(source)
     mapped = map_geometry_to_cartesian(geometry)
     out_path = PROCESSED_DIR / "hpt_geometry_xyz.csv"
-    _clean_output(mapped).to_csv(out_path, index=False, float_format="%.6f")
+    columns = ["x", "y", "z", "r", "theta_rad", "rtheta", "component", "stage", "profile"]
+    mapped[columns].reset_index(drop=True).to_csv(out_path, index=False, float_format="%.6f")
 
     report = build_week1_report(mapped)
     report_path = ROOT / "week1_report.json"

@@ -551,14 +551,7 @@ export default function BladeViewer({
         heatGeometry.boundingBox.getSize(heatSize);
 
         refreshColors(defaultTime);
-        colorAttribute.needsUpdate = true;
-        heatmapTimeRef.current = {
-          refresh: refreshColors,
-          start: timeStart,
-          end: timeEnd,
-          timeFrames: frames.length,
-          initial: defaultTime,
-        };
+        heatmapTimeRef.current = refreshColors;
         setCurrentTime(defaultTime);
 
         const heatMaterial = new THREE.MeshStandardMaterial({
@@ -589,7 +582,6 @@ export default function BladeViewer({
           timeStart,
           timeEnd,
           timeFrames: frames.length,
-          note: metadata.note ?? "",
         });
         if (heatmapVisibleRef.current) publishStats(heatmapMesh.userData.stats);
       })
@@ -826,7 +818,7 @@ export default function BladeViewer({
                 onChange={(event) => {
                   const value = Number(event.target.value);
                   setCurrentTime(value);
-                  heatmapTimeRef.current?.refresh(value);
+                  heatmapTimeRef.current?.(value);
                 }}
                 aria-label="Transient time"
               />

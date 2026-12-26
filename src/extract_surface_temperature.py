@@ -13,7 +13,7 @@ mapped to the processed geometry frame in inches:
 
 This mapping matches the bounds of data/processed/hpt_geometry_xyz.csv.
 
-Honesty notes:
+Data limits:
 - WallTemperature[K] is 0.0 at every point in all four raw files.  It is not
   a usable real blade metal temperature.
 - StaticTemperature[K] is real CFD fluid static temperature on the blade

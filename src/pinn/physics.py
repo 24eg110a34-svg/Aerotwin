@@ -30,7 +30,9 @@ They are baseline assumptions for setup, not calibrated data.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
+
+import torch
 
 INCH_TO_M = 0.0254
 
@@ -120,12 +122,6 @@ class HeatPDEConfig:
         }
 
 
-def _torch():
-    import torch
-
-    return torch
-
-
 class InputNormalizer:
     """Scale physical (x, y, z, t) into a centered box for neural networks."""
 
@@ -143,29 +139,12 @@ class InputNormalizer:
         half_range = 0.5 * (high - low)
         return 2.0 * (arr - center) / (high - low + 1e-30), center, half_range
 
-    def denormalize_torch(self, coords_norm):
-        """Inverse map for normalized torch coords (x, y, z, t)."""
-        torch = _torch()
-        center = torch.tensor(
-            [0.5 * sum(self.bounds[k]) for k in ("x", "y", "z", "t")],
-            dtype=coords_norm.dtype,
-            device=coords_norm.device,
-        )
-        half_range = torch.tensor(
-            [0.5 * (self.bounds[k][1] - self.bounds[k][0]) for k in ("x", "y", "z", "t")],
-            dtype=coords_norm.dtype,
-            device=coords_norm.device,
-        )
-        return coords_norm * half_range + center
-
-
 def heat_residual(model, x, y, z, t, alpha: float):
     """Compute dT/dt - alpha * laplacian(T) with autograd (physical SI units).
 
     x, y, z, t must be leaf tensors with requires_grad=True and shape [N, 1].
     The model must accept (x, y, z, t) and return T_hat with shape [N, 1].
     """
-    torch = _torch()
     for name, tensor in (("x", x), ("y", y), ("z", z), ("t", t)):
         if not tensor.requires_grad:
             raise ValueError(

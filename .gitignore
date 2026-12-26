@@ -15,3 +15,7 @@ __pycache__/
 .venv/
 viewer/node_modules/
 viewer/dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/

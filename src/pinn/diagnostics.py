@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from src.pinn.export_surface import DEFAULT_CHECKPOINT, _load_model
+from src.pinn.export_surface import DEFAULT_CHECKPOINT, _load_model, _relative_path
 from src.pinn.physics import HeatPDEConfig, heat_residual
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,13 +38,6 @@ LOSS_SERIES = (
     ("bc_loss", "BC", "#d97706"),
     ("data_loss", "data", "#dc2626"),
 )
-
-
-def _relative_path(path: Path) -> str:
-    try:
-        return path.resolve().relative_to(ROOT).as_posix()
-    except ValueError:
-        return path.as_posix()
 
 
 def _pyplot():

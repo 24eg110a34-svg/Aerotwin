@@ -37,8 +37,10 @@ src/data_inspection.py       # raw CFD/CAD file discovery
 src/data_preprocessing.py    # geometry parsing and cleaning
 src/visualization.py         # 2D Matplotlib plots
 src/schema_mapping.py        # (x, rtheta, r) -> (x, y, z) and readiness report
+src/extract_surface_temperature.py  # raw SURFDATA -> data/processed/hpt_surface_flow.csv
 src/pinn/physics.py          # heat PDE, units, IC, BC, torch residual
 src/pinn/model.py            # baseline PyTorch MLP (tanh or SiLU)
+src/pinn/deepxde_verify.py   # DeepXDE PyTorch backend smoke check
 src/pinn/samplers.py         # interior, initial, boundary samplers
 src/pinn/losses.py           # multi-term PINN loss with separate weights
 src/pinn/stage3_check.py     # stage 3 smoke check and autograd Laplacian check
