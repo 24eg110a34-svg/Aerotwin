@@ -33,6 +33,10 @@ function thermalColor(value) {
   return [last[1] / 255, last[2] / 255, last[3] / 255];
 }
 
+function srgbToLinear(value) {
+  return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+}
+
 export const FINISHES = {
   steel: { label: "Steel", color: 0x9db2c8, metalness: 0.88, roughness: 0.28 },
   titanium: { label: "Titanium", color: 0x7c8f9c, metalness: 0.8, roughness: 0.42 },
@@ -92,6 +96,7 @@ export default function BladeViewer({
   const autoRotateRef = useRef(true);
   const wireframeRef = useRef(false);
   const heatmapVisibleRef = useRef(false);
+  const heatmapTimeRef = useRef(null);
   const finishRef = useRef(finish);
   const onStatsRef = useRef(onStats);
 
@@ -101,6 +106,7 @@ export default function BladeViewer({
   const [wireframe, setWireframe] = useState(false);
   const [heatmap, setHeatmap] = useState(false);
   const [heatmapInfo, setHeatmapInfo] = useState(null);
+  const [currentTime, setCurrentTime] = useState(null);
 
   const publishStats = (payload) => {
     if (!payload) return;
@@ -483,35 +489,86 @@ export default function BladeViewer({
       .then((data) => {
         if (disposed) return;
         const metadata = data.metadata ?? {};
-        const temperatures = data.temperatures_k ?? [];
         const minT = Number(metadata.min_temperature_k ?? 0);
         const maxT = Number(metadata.max_temperature_k ?? 1);
         const span = Math.max(maxT - minT, 1e-6);
-        const colors = new Float32Array(temperatures.length * 3);
-        for (let index = 0; index < temperatures.length; index += 1) {
-          const color = thermalColor((temperatures[index] - minT) / span);
-          colors[index * 3] = color[0];
-          colors[index * 3 + 1] = color[1];
-          colors[index * 3 + 2] = color[2];
-        }
+
+        const rawFrames = Array.isArray(data.frames) && data.frames.length > 1 ? data.frames : null;
+        const frames = rawFrames
+          ? rawFrames.map((frame) => ({
+              time: Number(frame.time_s ?? 0),
+              temps: Float32Array.from(frame.temperatures_k ?? []),
+            }))
+          : [
+              {
+                time: Number(metadata.time_s ?? 0),
+                temps: Float32Array.from(data.temperatures_k ?? []),
+              },
+            ];
+        const timeStart = frames[0].time;
+        const timeEnd = frames[frames.length - 1].time;
+        const defaultTime = Number(metadata.time_s ?? timeEnd);
+
+        const positions = new Float32Array(data.positions ?? []);
+        const vertexCount = Math.floor(positions.length / 3);
+        const colors = new Float32Array(vertexCount * 3);
+
+        const refreshColors = (requestedTime) => {
+          if (vertexCount === 0) return;
+          const clamped = Math.min(timeEnd, Math.max(timeStart, requestedTime));
+          let lowerIndex = 0;
+          if (frames.length > 1) {
+            const fraction =
+              ((clamped - timeStart) / Math.max(timeEnd - timeStart, 1e-9)) * (frames.length - 1);
+            lowerIndex = Math.min(frames.length - 2, Math.max(0, Math.floor(fraction)));
+          }
+          const lower = frames[lowerIndex];
+          const upper = frames[Math.min(frames.length - 1, lowerIndex + 1)];
+          const blend =
+            frames.length > 1
+              ? Math.min(1, Math.max(0, (clamped - lower.time) / Math.max(upper.time - lower.time, 1e-9)))
+              : 0;
+          for (let index = 0; index < vertexCount; index += 1) {
+            const tLower = lower.temps[index] ?? 0;
+            const tUpper = upper.temps[index] ?? tLower;
+            const temperature = tLower + (tUpper - tLower) * blend;
+            const color = thermalColor((temperature - minT) / span);
+            colors[index * 3] = srgbToLinear(color[0]);
+            colors[index * 3 + 1] = srgbToLinear(color[1]);
+            colors[index * 3 + 2] = srgbToLinear(color[2]);
+          }
+        };
+
         const heatGeometry = new THREE.BufferGeometry();
-        heatGeometry.setAttribute(
-          "position",
-          new THREE.BufferAttribute(new Float32Array(data.positions ?? []), 3)
-        );
-        heatGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+        heatGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+        const colorAttribute = new THREE.BufferAttribute(colors, 3);
+        colorAttribute.setUsage(THREE.DynamicDrawUsage);
+        heatGeometry.setAttribute("color", colorAttribute);
         heatGeometry.setIndex(data.triangles ?? []);
         heatGeometry.computeVertexNormals();
         heatGeometry.computeBoundingBox();
         const heatSize = new THREE.Vector3();
         heatGeometry.boundingBox.getSize(heatSize);
+
+        refreshColors(defaultTime);
+        colorAttribute.needsUpdate = true;
+        heatmapTimeRef.current = {
+          refresh: refreshColors,
+          start: timeStart,
+          end: timeEnd,
+          timeFrames: frames.length,
+          initial: defaultTime,
+        };
+        setCurrentTime(defaultTime);
+
         const heatMaterial = new THREE.MeshStandardMaterial({
           vertexColors: true,
-          metalness: 0.12,
-          roughness: 0.55,
-          envMapIntensity: 0.7,
+          metalness: 0.05,
+          roughness: 0.5,
+          envMapIntensity: 0.6,
           side: THREE.DoubleSide,
           wireframe: wireframeRef.current,
+          toneMapped: false,
         });
         heatmapMesh = new THREE.Mesh(heatGeometry, heatMaterial);
         heatmapMesh.castShadow = true;
@@ -521,14 +578,17 @@ export default function BladeViewer({
         heatmapMesh.visible = heatmapVisibleRef.current;
         heatmapMesh.userData.stats = {
           triangles: Math.floor((data.triangles?.length ?? 0) / 3),
-          vertices: Math.floor((data.positions?.length ?? 0) / 3),
+          vertices: vertexCount,
         };
         scene.add(heatmapMesh);
         heatmapMeshRef.current = heatmapMesh;
         setHeatmapInfo({
           minTemperature: minT,
           maxTemperature: maxT,
-          timeS: Number(metadata.time_s ?? 0),
+          timeS: defaultTime,
+          timeStart,
+          timeEnd,
+          timeFrames: frames.length,
           note: metadata.note ?? "",
         });
         if (heatmapVisibleRef.current) publishStats(heatmapMesh.userData.stats);
@@ -635,6 +695,7 @@ export default function BladeViewer({
       controlsRef.current = null;
       meshRef.current = null;
       heatmapMeshRef.current = null;
+      heatmapTimeRef.current = null;
       resetViewRef.current = null;
     };
   }, [meshUrl, heatmapUrl]);
@@ -651,7 +712,7 @@ export default function BladeViewer({
           <span className="viewer-chip viewer-chip-muted">
             {heatmap
               ? heatmapInfo
-                ? `t = ${heatmapInfo.timeS.toFixed(2)} s`
+                ? `t = ${(currentTime ?? heatmapInfo.timeS).toFixed(2)} s`
                 : "loading heatmap"
               : "hpt.stl"}
           </span>
@@ -731,14 +792,49 @@ export default function BladeViewer({
         <div className="heatmap-legend" aria-label="Temperature color scale">
           <div className="heatmap-legend-head">
             <span>PINN prediction T_hat [K]</span>
-            <span className="heatmap-legend-note">physics + initial + surface BC only</span>
+            <span className="heatmap-legend-note">
+              physics + initial + surface BC only · not measured data
+            </span>
           </div>
           <div className="heatmap-legend-bar" aria-hidden="true" />
           <div className="heatmap-legend-scale">
-            <span>{heatmapInfo.minTemperature.toFixed(1)} K</span>
-            <span>t = {heatmapInfo.timeS.toFixed(2)} s</span>
-            <span>{heatmapInfo.maxTemperature.toFixed(1)} K</span>
+            <span>
+              <span className="heatmap-legend-tag">min K</span>{" "}
+              {heatmapInfo.minTemperature.toFixed(1)} K
+            </span>
+            <span>
+              <span className="heatmap-legend-tag">max K</span>{" "}
+              {heatmapInfo.maxTemperature.toFixed(1)} K
+            </span>
           </div>
+          {heatmapInfo.timeFrames > 1 && (
+            <div className="heatmap-time">
+              <label className="heatmap-time-label" htmlFor="heatmap-time-slider">
+                Time
+              </label>
+              <input
+                id="heatmap-time-slider"
+                className="heatmap-time-slider"
+                type="range"
+                min={heatmapInfo.timeStart}
+                max={heatmapInfo.timeEnd}
+                step={
+                  (heatmapInfo.timeEnd - heatmapInfo.timeStart) /
+                  Math.max(1, (heatmapInfo.timeFrames - 1) * 8)
+                }
+                value={currentTime ?? heatmapInfo.timeS}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  setCurrentTime(value);
+                  heatmapTimeRef.current?.refresh(value);
+                }}
+                aria-label="Transient time"
+              />
+              <span className="heatmap-time-value">
+                {(currentTime ?? heatmapInfo.timeS).toFixed(2)} s
+              </span>
+            </div>
+          )}
         </div>
       )}
 

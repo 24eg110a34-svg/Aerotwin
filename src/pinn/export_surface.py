@@ -226,6 +226,7 @@ def export_surface(
     out_csv: Path = OUT_CSV,
     out_summary: Path = OUT_SUMMARY,
     out_viewer: Path = OUT_VIEWER,
+    n_time_frames: int = 9,
 ) -> dict:
     model, checkpoint = _load_model(checkpoint_path)
     pde_config = HeatPDEConfig(**dict(checkpoint["pde_config"]))
@@ -245,19 +246,55 @@ def export_surface(
     export_frame.to_csv(out_csv, index=False, float_format="%.6f")
 
     loops = _load_loops()
-    loop_temperatures: dict[tuple[int, str, int], np.ndarray] = {}
-    loop_min = float("inf")
-    loop_max = float("-inf")
+    slices: list[tuple[tuple[int, str, int], int, int]] = []
+    offset = 0
     for loop in loops:
-        predicted = _predict(model, loop["xyz_m"], time_value)
+        count = len(loop["xyz_m"])
         key = (loop["stage"], loop["component"], loop["profile"])
-        loop_temperatures[key] = predicted
-        loop_min = min(loop_min, float(predicted.min()))
-        loop_max = max(loop_max, float(predicted.max()))
+        slices.append((key, offset, offset + count))
+        offset += count
+    all_loop_xyz = np.concatenate([loop["xyz_m"] for loop in loops], axis=0)
+
+    def _loop_map(flat: np.ndarray) -> dict[tuple[int, str, int], np.ndarray]:
+        return {key: flat[start:stop] for key, start, stop in slices}
+
+    requested_flat = _predict(model, all_loop_xyz, time_value)
+    loop_temperatures = _loop_map(requested_flat)
+
+    # Sample the PINN at baseline times in [0, t_final] for the viewer time slider.
+    frame_count = max(2, int(n_time_frames))
+    frame_times = np.linspace(0.0, float(pde_config.t_final), frame_count)
+    frames: list[dict] = []
+    global_min = float(requested_flat.min())
+    global_max = float(requested_flat.max())
+    for frame_time in frame_times:
+        flat = _predict(model, all_loop_xyz, float(frame_time))
+        global_min = min(global_min, float(flat.min()))
+        global_max = max(global_max, float(flat.max()))
+        frames.append(
+            {
+                "time_s": round(float(frame_time), 6),
+                "temperatures_k": np.round(flat, 2).tolist(),
+            }
+        )
 
     viewer_payload = _build_viewer_payload(loops, loop_temperatures)
-    viewer_payload["metadata"]["time_s"] = time_value
-    viewer_payload["metadata"]["checkpoint"] = _relative_path(checkpoint_path)
+    metadata = viewer_payload["metadata"]
+    metadata["time_s"] = time_value
+    metadata["time_start_s"] = float(frame_times[0])
+    metadata["time_end_s"] = float(frame_times[-1])
+    metadata["time_frames"] = int(frame_count)
+    metadata["slice_min_temperature_k"] = metadata["min_temperature_k"]
+    metadata["slice_max_temperature_k"] = metadata["max_temperature_k"]
+    metadata["min_temperature_k"] = float(global_min)
+    metadata["max_temperature_k"] = float(global_max)
+    metadata["checkpoint"] = _relative_path(checkpoint_path)
+    metadata["note"] = (
+        str(metadata["note"])
+        + " Time frames are baseline samples in [0, t_final]; t_final is an assumption, not measured time."
+    )
+    viewer_payload["metadata"] = metadata
+    viewer_payload["frames"] = frames
     out_viewer.parent.mkdir(parents=True, exist_ok=True)
     out_viewer.write_text(
         json.dumps(viewer_payload, separators=(",", ":")) + "\n", encoding="utf-8"
@@ -280,6 +317,13 @@ def export_surface(
             "units": "K",
         },
         "viewer_mesh": viewer_payload["metadata"],
+        "viewer_time_range_s": [float(frame_times[0]), float(frame_times[-1])],
+        "viewer_time_frames": int(frame_count),
+        "viewer_temperature_k": {
+            "min": float(global_min),
+            "max": float(global_max),
+            "units": "K",
+        },
         "pinn_temperature_training_ready": False,
         "data_limited": True,
         "prediction_validated": False,
@@ -320,6 +364,7 @@ def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Export PINN surface temperature.")
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
     parser.add_argument("--t", type=float, default=None, dest="time_s")
+    parser.add_argument("--time-frames", type=int, default=9)
     return parser.parse_args()
 
 
@@ -329,7 +374,11 @@ def main() -> int:
     if not checkpoint.is_absolute():
         checkpoint = ROOT / checkpoint
     try:
-        export_surface(checkpoint_path=checkpoint, time_s=args.time_s)
+        export_surface(
+            checkpoint_path=checkpoint,
+            time_s=args.time_s,
+            n_time_frames=args.time_frames,
+        )
     except (FileNotFoundError, ValueError) as error:
         print("ERROR:", error)
         return 1
