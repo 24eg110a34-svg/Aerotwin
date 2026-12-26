@@ -1,5 +1,4 @@
-
-import { useMemo } from 'react'
+﻿import { useMemo } from 'react'
 import { useLoader } from '@react-three/fiber'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
 import * as THREE from 'three'
@@ -10,36 +9,41 @@ function TurbineBlade() {
     '/models/hpt.stl'
   )
 
-  const geometry = useMemo(() => {
+  const { geometry, verticalPosition } = useMemo(() => {
     const geo = originalGeometry.clone()
 
-    // Find the centre and dimensions of the STL.
+    geo.center()
     geo.computeBoundingBox()
-
-    const center = new THREE.Vector3()
-    const size = new THREE.Vector3()
-
-    geo.boundingBox.getCenter(center)
-    geo.boundingBox.getSize(size)
-
-    // Move the geometry itself to the origin.
-    geo.translate(-center.x, -center.y, -center.z)
-
-    // Scale it to fit comfortably in the viewer.
-    const largestDimension = Math.max(size.x, size.y, size.z)
-
-    if (largestDimension > 0) {
-      const scale = 3 / largestDimension
-      geo.scale(scale, scale, scale)
-    }
-
     geo.computeVertexNormals()
 
-    return geo
+    const size = new THREE.Vector3()
+    geo.boundingBox.getSize(size)
+
+    const maxDimension = Math.max(size.x, size.y, size.z) || 1
+
+    geo.scale(
+      3.2 / maxDimension,
+      3.2 / maxDimension,
+      3.2 / maxDimension
+    )
+
+    geo.computeBoundingBox()
+
+    const scaledSize = new THREE.Vector3()
+    geo.boundingBox.getSize(scaledSize)
+
+    return {
+      geometry: geo,
+      verticalPosition: scaledSize.y * 0.5 + 0.04
+    }
   }, [originalGeometry])
 
   return (
-    <mesh geometry={geometry}>
+    <mesh
+      geometry={geometry}
+      position={[0, verticalPosition, 0]}
+      scale={0.88}
+    >
       <meshStandardMaterial
         color="#b8c7d9"
         metalness={0.55}
