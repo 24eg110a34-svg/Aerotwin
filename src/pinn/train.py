@@ -9,6 +9,9 @@ The data loss term stays inactive while no real blade wall temperature and no
 transient time exist.  Training uses physics, initial condition, and blade
 surface convection boundary condition only.
 
+The loss terms pde_loss, ic_loss, bc_loss, and data_loss are printed and
+saved separately in the training and validation logs.
+
 Outputs:
     outputs/logs/train_log.csv
     outputs/logs/train_summary.json
@@ -56,6 +59,32 @@ PLOT_DIR = ROOT / "outputs" / "plots"
 
 DTYPE = torch.float64
 
+LOSS_COLUMNS = ("total", "pde_loss", "ic_loss", "bc_loss", "data_loss")
+LOSS_SOURCE_KEYS = (
+    ("L_pde", "pde_loss"),
+    ("L_ic", "ic_loss"),
+    ("L_bc", "bc_loss"),
+    ("L_data", "data_loss"),
+)
+
+
+def _split_losses(losses: dict[str, float]) -> dict[str, float]:
+    """Rename the loss dictionary to the explicit per-term log names."""
+    split = {"total": float(losses["total"])}
+    for source, name in LOSS_SOURCE_KEYS:
+        split[name] = float(losses[source])
+    return split
+
+
+def _format_losses(values: dict[str, float]) -> str:
+    """Format the separate loss terms for one concise console line."""
+    return (
+        f"total={values['total']:.6e} "
+        f"pde_loss={values['pde_loss']:.6e} "
+        f"ic_loss={values['ic_loss']:.6e} "
+        f"bc_loss={values['bc_loss']:.6e} "
+        f"data_loss={values['data_loss']:.6e}"
+    )
 
 @dataclass(frozen=True)
 class TrainingConfig:
@@ -116,15 +145,16 @@ def _record(
     losses: dict[str, float],
     elapsed: float,
 ) -> None:
+    split = _split_losses(losses)
     rows.append(
         {
             "phase": phase,
             "step": int(step),
-            "total": float(losses["total"]),
-            "L_pde": float(losses["L_pde"]),
-            "L_ic": float(losses["L_ic"]),
-            "L_bc": float(losses["L_bc"]),
-            "L_data": float(losses["L_data"]),
+            "total": split["total"],
+            "pde_loss": split["pde_loss"],
+            "ic_loss": split["ic_loss"],
+            "bc_loss": split["bc_loss"],
+            "data_loss": split["data_loss"],
             "elapsed_s": float(elapsed),
         }
     )
@@ -201,16 +231,16 @@ def _write_plot(rows: list[dict], path: Path, adam_steps: int) -> None:
     fig, ax = plt.subplots(figsize=(8.0, 5.0), dpi=150)
     series = [
         ("total", "total", "#0f172a", 2.0),
-        ("L_pde", "L_pde", "#2563eb", 1.2),
-        ("L_ic", "L_ic", "#059669", 1.2),
-        ("L_bc", "L_bc", "#d97706", 1.2),
+        ("pde_loss", "pde_loss", "#2563eb", 1.2),
+        ("ic_loss", "ic_loss", "#059669", 1.2),
+        ("bc_loss", "bc_loss", "#d97706", 1.2),
     ]
     for key, label, color, width in series:
         values = [max(row[key], 1e-12) for row in rows]
         ax.semilogy(steps, values, label=label, color=color, linewidth=width)
-    if any(row["L_data"] > 0.0 for row in rows):
-        values = [max(row["L_data"], 1e-12) for row in rows]
-        ax.semilogy(steps, values, label="L_data", color="#dc2626", linewidth=1.2)
+    if any(row["data_loss"] > 0.0 for row in rows):
+        values = [max(row["data_loss"], 1e-12) for row in rows]
+        ax.semilogy(steps, values, label="data_loss", color="#dc2626", linewidth=1.2)
     if adam_steps > 0 and any(row["phase"] == "lbfgs" for row in rows):
         ax.axvline(adam_steps, color="#94a3b8", linestyle="--", linewidth=1.0)
         ax.text(
@@ -223,7 +253,7 @@ def _write_plot(rows: list[dict], path: Path, adam_steps: int) -> None:
         )
     ax.set_xlabel("Iteration")
     ax.set_ylabel("Normalized loss (mean squared residual)")
-    ax.set_title("AeroTwin PINN training loss (physics + IC + BC; L_data inactive)")
+    ax.set_title("AeroTwin PINN training loss (physics + IC + BC; data_loss inactive)")
     ax.grid(True, which="both", alpha=0.25)
     ax.legend(loc="best")
     fig.tight_layout()
@@ -308,22 +338,14 @@ def train(
             best_row = {
                 "phase": "adam",
                 "step": step,
-                "total": finite_total,
-                "L_pde": current_values["L_pde"],
-                "L_ic": current_values["L_ic"],
-                "L_bc": current_values["L_bc"],
-                "L_data": current_values["L_data"],
+                **_split_losses(current_values),
                 "elapsed_s": elapsed,
             }
 
         if step == 1 or step % train_config.log_every == 0 or step == train_config.adam_steps:
             values = loss_values(losses)
             _record(rows, "adam", step, values, elapsed)
-            print(
-                f"  adam step {step:4d} total={values['total']:.6e} "
-                f"pde={values['L_pde']:.3e} ic={values['L_ic']:.3e} "
-                f"bc={values['L_bc']:.3e} data={values['L_data']:.3e}"
-            )
+            print(f"  adam step {step:4d} {_format_losses(_split_losses(values))}")
 
     lbfgs_closure_calls = 0
     lbfgs_note = "disabled"
@@ -366,8 +388,7 @@ def train(
                 lbfgs_best = values["total"]
             print(
                 f"  lbfgs closure {lbfgs_closure_calls:3d} "
-                f"total={values['total']:.6e} pde={values['L_pde']:.3e} "
-                f"ic={values['L_ic']:.3e} bc={values['L_bc']:.3e}"
+                f"{_format_losses(_split_losses(values))}"
             )
             return closure_total
 
@@ -398,11 +419,7 @@ def train(
             best_row = {
                 "phase": "lbfgs",
                 "step": train_config.adam_steps + lbfgs_closure_calls,
-                "total": final_lbfgs_values["total"],
-                "L_pde": final_lbfgs_values["L_pde"],
-                "L_ic": final_lbfgs_values["L_ic"],
-                "L_bc": final_lbfgs_values["L_bc"],
-                "L_data": final_lbfgs_values["L_data"],
+                **_split_losses(final_lbfgs_values),
                 "elapsed_s": time.perf_counter() - start_time,
             }
 
@@ -414,13 +431,19 @@ def train(
         final_losses = compute_pinn_losses(model, inputs, pde_config, weights)
         final_values = loss_values(final_losses)
     final_step = rows[-1]["step"] if rows else 0
+    final_phase = rows[-1]["phase"] if rows else "none"
+    validation_values = _split_losses(final_values)
+    print(
+        f"validation ({final_phase} step {final_step}) "
+        f"{_format_losses(validation_values)}"
+    )
     final_payload = _checkpoint_payload(
         model,
         pde_config,
         train_config,
         weights,
         reference,
-        rows[-1]["phase"] if rows else "none",
+        final_phase,
         final_step,
         final_values,
     )
@@ -433,7 +456,7 @@ def train(
     with log_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
             handle,
-            fieldnames=["phase", "step", "total", "L_pde", "L_ic", "L_bc", "L_data", "elapsed_s"],
+            fieldnames=["phase", "step", *LOSS_COLUMNS, "elapsed_s"],
         )
         writer.writeheader()
         writer.writerows(rows)
@@ -463,8 +486,23 @@ def train(
         "lbfgs_iterations_requested": train_config.lbfgs_iterations,
         "lbfgs_closure_calls": lbfgs_closure_calls,
         "lbfgs_status": lbfgs_note,
-        "initial_losses": rows[0] if rows else None,
-        "final_losses": final_values,
+        "initial_losses": (
+            {
+                "phase": rows[0]["phase"],
+                "step": rows[0]["step"],
+                **{key: rows[0][key] for key in LOSS_COLUMNS},
+            }
+            if rows
+            else None
+        ),
+        "final_losses": validation_values,
+        "validation_losses": validation_values,
+        "validation": {
+            "phase": final_phase,
+            "step": int(final_step),
+            "losses": validation_values,
+            "note": "Validation uses the last training batch after the run ends.",
+        },
         "best_total_loss": best_total if best_total < float("inf") else final_values["total"],
         "best_checkpoint_row": best_row,
         "wall_time_s": elapsed,
@@ -495,7 +533,7 @@ def train(
     print(f"Wrote {final_path.relative_to(ROOT)}")
     print(
         "final losses:",
-        {k: round(v, 6) for k, v in final_values.items()},
+        {k: round(v, 6) for k, v in validation_values.items()},
     )
     print("wall time [s]:", round(elapsed, 2))
     return summary
