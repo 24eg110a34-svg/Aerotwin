@@ -48,8 +48,10 @@ src/pinn/autograd_check.py   # analytical PDE residual check with negative contr
 src/pinn/train.py            # two-stage Adam + optional L-BFGS training
 src/pinn/diagnostics.py      # residual slice and loss component plots
 src/pinn/export_surface.py   # T_hat export and viewer heatmap data
+src/pinn/week2_report.py     # Week 2 verification report builder
 viewer/                      # React + Three.js + OrbitControls viewer
 week1_report.json            # Week 1 readiness report
+week2_report.json            # Week 2 verification report
 ```
 
 ## 1. Setup
@@ -232,6 +234,15 @@ Outputs:
 The residual slice is a physics diagnostic on the axis-aligned geometry box. It
 is not a validation against measured blade temperature. The run is a baseline
 physics-only demonstration, and its output range can exceed `T_gas`.
+
+Build the Week 2 verification report:
+
+```bash
+python -m src.pinn.week2_report
+```
+
+Output: `week2_report.json` with the separate loss logs, training summary,
+artifact checks, viewer heatmap metrics, and both physics check results.
 
 ## 6. Surface export and viewer heatmap data
 
