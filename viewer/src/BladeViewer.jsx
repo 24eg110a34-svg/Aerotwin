@@ -267,7 +267,6 @@ export default function BladeViewer({
     grid.position.y = 0.002;
     scene.add(grid);
 
-    // Soft glow under the blade.
     const glowTexture = makeGlowTexture();
     const glowPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(7, 7),
@@ -284,7 +283,6 @@ export default function BladeViewer({
     glowPlane.position.y = 0.004;
     scene.add(glowPlane);
 
-    // Decorative dial rings on the stage floor.
     const ringMaterial = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
@@ -326,7 +324,6 @@ export default function BladeViewer({
     }
     scene.add(dialGroup);
 
-    // Floating dust motes for depth.
     const dustCount = 420;
     const dustPositions = new Float32Array(dustCount * 3);
     for (let index = 0; index < dustCount; index += 1) {
@@ -351,7 +348,6 @@ export default function BladeViewer({
     const dust = new THREE.Points(dustGeometry, dustMaterial);
     scene.add(dust);
 
-    // Small axis marker rendered in the corner.
     const gizmoScene = new THREE.Scene();
     const gizmoCamera = new THREE.OrthographicCamera(-1.5, 1.5, 1.5, -1.5, 0.1, 20);
     const gizmoDisposables = [];

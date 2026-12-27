@@ -32,7 +32,7 @@ data/processed/              # geometry and summary CSV files
 data/processed/hpt_geometry_xyz.csv  # mapped 3D Cartesian geometry (inch)
 outputs/logs/                # train_log.csv and train_summary.json
 outputs/plots/               # loss curves and PDE residual slice
-outputs/checkpoints/         # best_model.pt and final_model.pt
+outputs/checkpoints/         # final_model.pt in repo; best_model.pt is written by training
 src/schema_mapping.py        # (x, rtheta, r) -> (x, y, z) and readiness report
 src/extract_surface_temperature.py  # raw SURFDATA -> data/processed/hpt_surface_flow.csv
 src/pinn/physics.py          # heat PDE, units, IC, BC, torch residual
@@ -182,17 +182,13 @@ python -m src.pinn.stage3_check
 python -m src.pinn.autograd_check
 ```
 
-Expected key lines:
-- `stage3_check`: `normalization: finite, shapes OK, scaler round trip OK`,
-  `autograd laplacian: non-zero finite second derivatives, max residual error 2.40e-16`,
-  and `RESULT: PASS`.
-- `autograd_check`: exact heat-equation residual near zero
-  (relative error about `2.78e-16`), negative control detected, and `RESULT: PASS`.
+Expected result:
+- Both checks print `RESULT: PASS` and exit with code 0.
 
 `stage3_check` checks the samplers, the four loss terms, gradient flow, the
 `w_data` guard, scaler save/load, and the analytical Laplacian residual.
-`autograd_check` compares `heat_residual` with an exact sinusoid solution
-(`2.40e-16` residual error) and a negative control with the wrong decay rate.
+`autograd_check` compares `heat_residual` with an exact sinusoid solution and
+a negative control with the wrong decay rate.
 
 ## 5. Training and diagnostic plots
 
@@ -207,9 +203,6 @@ Defaults: 1000 Adam steps and 50 L-BFGS iterations, with periodic resampling of
 interior, initial, and boundary points. During training, every log step prints
 and saves `total`, `pde_loss`, `ic_loss`, `bc_loss`, and `data_loss` separately.
 After the run, a validation line shows the same split terms on the last batch.
-
-All paths use `pathlib.Path` under `outputs/` and parent folders are created on
-demand. Training ends with a short list of saved file paths:
 
 - `outputs/logs/train_log.csv` and `outputs/logs/train_summary.json`
 - `outputs/plots/train_loss_curve.png`
@@ -257,9 +250,6 @@ Outputs:
   processed blade profile loops, per-vertex `T_hat` at `t = t_final`, and nine
   baseline time frames in `[0, t_final]` for the viewer time slider.
 
-The export uses `pathlib.Path` and creates parent folders on demand. It prints
-the saved file paths when it finishes.
-
 `T_hat` is a PINN prediction from physics, initial condition, and surface
 convection only. It is not measured blade temperature. Real wall temperature and
 transient time are still missing, so readiness stays `False`. The time frames
@@ -276,18 +266,17 @@ npm run dev
 
 Open `http://127.0.0.1:5173`.
 
-The viewer loads `viewer/public/hpt.stl` and renders it on a dark stage with
-studio lighting, a shadow floor, a glowing dial ring, floating dust, an axis
-marker, and `OrbitControls`. Buttons: reset view, auto-rotate, wireframe,
-heatmap, and four surface finishes (steel, titanium, chrome, gold). Keys: `R`
-reset, `A` auto-rotate, `W` wireframe, `H` heatmap.
+The viewer loads `viewer/public/hpt.stl` and uses `OrbitControls`. Buttons:
+reset view, auto-rotate, wireframe, heatmap, and four surface finishes (steel,
+titanium, chrome, gold). Keys: `R` reset, `A` auto-rotate, `W` wireframe, `H`
+heatmap.
 
 Heatmap mode loads `viewer/public/pinn_surface_heatmap.json`. It shows the PINN
 prediction on a mesh built from the real processed blade profiles. The Kelvin
 legend shows the global temperature range with `min K` and `max K`, and states
 that this is a PINN prediction, not measured wall temperature. The time slider
-interpolates between the exported time frames and updates the vertex colors
-smoothly as you drag it. The metallic finishes are a visual preview only.
+moves between the exported time frames. The metallic finishes are a visual
+preview only.
 
 Production build check:
 

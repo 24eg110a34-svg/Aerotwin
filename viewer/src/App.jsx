@@ -55,7 +55,7 @@ export default function App() {
         <div className="topbar-status">
           <span className="status-pill">
             <span className="status-dot" />
-            Week 1 &middot; Geometry
+            Week 2 &middot; Geometry + PINN
           </span>
           <span className="status-pill status-pill-warm">
             <span className="status-dot status-dot-warm" />

@@ -92,9 +92,10 @@ def _detect_temperature_source() -> dict:
         "temperature_variables_detected": temperature_variables,
         "extracted_to_processed": False,
         "note": (
-            "Real temperature fields exist in the raw Tecplot surface files, "
-            "but no parser has extracted them into data/processed yet. "
-            "They are the correct source for T; do not use synthetic labels."
+            "Raw Tecplot files contain temperature variables, but no parsed "
+            "summary is available. Extract them and check for real wall "
+            "temperature and time before using them as target T; do not use "
+            "synthetic labels."
             if temperature_variables
             else "No temperature field was detected in the raw files."
         ),

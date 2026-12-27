@@ -54,15 +54,12 @@ class HeatPDEConfig:
     cp: float = 435.0            # J/(kg*K)
     alpha: float = 3.200e-6      # m^2/s  (= k/(rho*cp) = 3.200e-6)
 
-    # Initial condition.
     t_initial: float = 300.0     # K
 
-    # Blade-surface convection boundary condition.
     # t_gas comes from EEE-HPT-0.INOUT: MAX. TOTAL TEMP. AT INLET = 1588.669 K.
     t_gas: float = 1588.669      # K
     h_conv: float = 1500.0       # W/(m^2*K)
 
-    # Time window for the transient problem.
     t_final: float = 1.0         # s
 
     bounds_in: dict = field(default_factory=lambda: dict(DEFAULT_BOUNDS_IN))
