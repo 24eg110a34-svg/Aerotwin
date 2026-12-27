@@ -1,0 +1,14 @@
+{
+  "source": "data/raw/hpt_surface_flow_from_team.csv",
+  "output": "data/processed/gas_surface_reference.csv",
+  "rows_read": 20992,
+  "rows_written": 20992,
+  "rows_skipped": 0,
+  "coordinate_units": "m",
+  "temperature_column": "T_gas_K",
+  "temperature_meaning": "Gas-side static temperature, not blade metal temperature",
+  "transient_time_available": false,
+  "usable_wall_temperature_available": false,
+  "temperature_min_k": 1166.024902,
+  "temperature_max_k": 1588.298096
+}
