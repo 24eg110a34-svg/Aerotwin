@@ -15,7 +15,8 @@ Done:
 - Two-stage Adam + L-BFGS training in `src/pinn/train.py` with separate `pde_loss`, `ic_loss`, `bc_loss`, and `data_loss` logs.
 - Diagnostic plots in `src/pinn/diagnostics.py` (`outputs/plots/`).
 - Surface export in `src/pinn/export_surface.py` and React + Three.js viewer in `viewer/` with a transient time slider and Kelvin legend.
-- Readiness report in `week1_report.json`.
+- Readiness report in `week1_report.json` and Week 2 verification report in
+  `week2_report.json`.
 
 Not ready yet:
 - `pinn_temperature_training_ready` is `False`. The processed data has no time
@@ -148,7 +149,7 @@ Boundary conditions:
 
 These values are baseline assumptions for setup. They are not calibrated data.
 
-## 4. Samplers, loss terms, and validation checks
+## 4. Samplers, loss terms, and physics checks
 
 Extract the real surface flow fields from the raw Tecplot `SURFDATA.plt` files:
 
@@ -207,6 +208,7 @@ After the run, a validation line shows the same split terms on the last batch.
 - `outputs/logs/train_log.csv` and `outputs/logs/train_summary.json`
 - `outputs/plots/train_loss_curve.png`
 - `outputs/checkpoints/best_model.pt` and `outputs/checkpoints/final_model.pt`
+  (written by training; only `final_model.pt` is tracked)
 
 Generate diagnostic plots (after training):
 
