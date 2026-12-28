@@ -94,6 +94,8 @@ def _surface_normal_gradient(
         raise ValueError("Boundary batch needs outward unit normals for the Robin BC")
     temp = _temperature_prediction(model, batch)
     ones = torch.ones_like(temp)
+    # Keep the derivative graph so the boundary loss can backpropagate through
+    # dT/dn into the network weights.
     grad_x = torch.autograd.grad(temp, batch.x, ones, create_graph=True)[0]
     grad_y = torch.autograd.grad(temp, batch.y, ones, create_graph=True)[0]
     grad_z = torch.autograd.grad(temp, batch.z, ones, create_graph=True)[0]
