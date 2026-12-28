@@ -85,6 +85,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--loss-weights", type=float, nargs=8, default=None)
     parser.add_argument("--lbfgs", action="store_true")
     parser.add_argument("--lbfgs-maxiter", type=int, default=500)
+    parser.add_argument("--restore-from", type=Path, default=None)
     parser.add_argument("--output-dir", type=Path, default=Path("outputs/baseline_pinn"))
     return parser.parse_args()
 
@@ -208,6 +209,9 @@ def main() -> None:
     model.compile("adam", lr=args.lr, loss_weights=args.loss_weights)
     compile_s = time.perf_counter() - t_compile
 
+    if args.restore_from is not None:
+        model.restore(str(args.restore_from), verbose=1)
+
     ckpt_callback = dde.callbacks.ModelCheckpoint(
         str(ckpt_dir / "pinn_ckpt"),
         save_better_only=False,
@@ -215,13 +219,15 @@ def main() -> None:
     )
     timer_callback = StepTimerCallback(interval=args.display_every)
 
-    t_train = time.perf_counter()
-    losshistory, train_state = model.train(
-        iterations=args.iterations,
-        display_every=args.display_every,
-        callbacks=[ckpt_callback, timer_callback],
-    )
-    train_s = time.perf_counter() - t_train
+    train_s = 0.0
+    if args.iterations > 0:
+        t_train = time.perf_counter()
+        losshistory, train_state = model.train(
+            iterations=args.iterations,
+            display_every=args.display_every,
+            callbacks=[ckpt_callback, timer_callback],
+        )
+        train_s = time.perf_counter() - t_train
 
     lbfgs_s = 0.0
     if args.lbfgs:
@@ -304,7 +310,7 @@ def main() -> None:
             "compile_seconds": compile_s,
             "train_seconds": train_s,
             "lbfgs_seconds": lbfgs_s,
-            "seconds_per_1k_steps": train_s * (1000.0 / args.iterations),
+            "seconds_per_1k_steps": (train_s * (1000.0 / args.iterations)) if args.iterations > 0 else 0.0,
             "interval_records": timer_callback.records,
         },
         "mass_flux_conservation": mass_flux,

@@ -13,7 +13,9 @@ def read_csv_any(path, **options):
             return pd.read_csv(path, encoding=encoding, **options)
         except UnicodeDecodeError as error:
             last_error = error
-    raise last_error
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError(f"Failed to read CSV: {path}")
 
 
 def extract_zip(zip_path, out_folder):
