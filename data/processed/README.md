@@ -33,4 +33,5 @@ This is gas-side fluid temperature. It is not blade metal temperature. The sourc
 
 
 The source CSV is from the shared AeroTwin repository at data/processed/hpt\_surface\_flow.csv. Its summary lists the original CFD files.
+The provided hpt\_stage1\_rotor.igs file is a stage-one rotor CAD reference. Its IGES header lists the unit as inches. Its coordinate alignment with hpt.STL and the processed blade points is not yet confirmed.
 
