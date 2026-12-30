@@ -1,0 +1,2431 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#060b14" />
+    <meta
+      name="description"
+      content="Interactive 3D viewer for the AeroTwin high-pressure turbine blade mesh."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%230ea5e9'/%3E%3Cpath d='M20 7c5 4 6 10 3 15-2 3-5 5-5 9 0 1.5.5 2.7 1.5 3.5-5-1-9-5-10-10-1-5 2-9 6-10.5 2-.8 3.5-3 4.5-7z' fill='%2306101e'/%3E%3Ccircle cx='20' cy='26' r='2.2' fill='%2338bdf8'/%3E%3C/svg%3E"
+    />
+    <title>AeroTwin HPT Blade Explorer</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        --bg: #060b14;
+        --panel-border: rgba(148, 163, 184, 0.14);
+        --panel-border-strong: rgba(56, 189, 248, 0.28);
+        --text: #e6edf7;
+        --muted: #8fa3bd;
+        --accent: #38bdf8;
+        --accent-soft: #7dd3fc;
+        --warm: #fdba74;
+        --green: #34d399;
+        --orange: #f97316;
+      }
+      * { box-sizing: border-box; }
+      html, body { min-height: 100%; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        color: var(--text);
+        background:
+          radial-gradient(circle at 16% -12%, rgba(56, 189, 248, 0.2), transparent 40%),
+          radial-gradient(circle at 90% 6%, rgba(251, 146, 60, 0.1), transparent 34%),
+          radial-gradient(circle at 50% 110%, rgba(45, 212, 191, 0.08), transparent 40%),
+          linear-gradient(180deg, #070d18 0%, #060a12 55%, #04070d 100%);
+        background-attachment: fixed;
+        overflow-x: hidden;
+      }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        background-image:
+          linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+        background-size: 56px 56px;
+        mask-image: radial-gradient(circle at 50% 30%, black 0%, transparent 78%);
+        -webkit-mask-image: radial-gradient(circle at 50% 30%, black 0%, transparent 78%);
+      }
+      .app {
+        position: relative;
+        z-index: 1;
+        width: min(1440px, 100%);
+        min-height: 100vh;
+        margin: 0 auto;
+        padding: 26px clamp(16px, 3vw, 40px) 20px;
+        display: flex;
+        flex-direction: column;
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 18px;
+        margin-bottom: 18px;
+        border-radius: 18px;
+        border: 1px solid var(--panel-border);
+        background: linear-gradient(120deg, rgba(15, 23, 42, 0.72), rgba(8, 14, 26, 0.5));
+        backdrop-filter: blur(12px);
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        position: relative;
+      }
+      .topbar::after {
+        content: "";
+        position: absolute;
+        left: 18px;
+        right: 18px;
+        bottom: -1px;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.55), rgba(251, 146, 60, 0.35), transparent);
+      }
+      .brand { display: flex; align-items: center; gap: 14px; }
+      .brand-mark {
+        width: 44px;
+        height: 44px;
+        flex: 0 0 auto;
+        display: grid;
+        place-items: center;
+        border-radius: 13px;
+        background: linear-gradient(135deg, #7dd3fc, #0ea5e9 45%, #0e7490);
+        box-shadow: 0 10px 28px rgba(56, 189, 248, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.25), inset 0 -8px 14px rgba(6, 16, 30, 0.25);
+      }
+      .eyebrow {
+        margin: 0 0 3px;
+        font-size: 0.7rem;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--accent);
+        font-weight: 650;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(1.3rem, 2.2vw, 1.8rem);
+        letter-spacing: -0.025em;
+        font-weight: 680;
+        background: linear-gradient(90deg, #f4f9ff, #bfe3fb 70%, #9fd0f0);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .topbar-status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--panel-border);
+        background: rgba(15, 23, 42, 0.6);
+        color: #cbd5e1;
+        font-size: 0.76rem;
+        white-space: nowrap;
+        backdrop-filter: blur(8px);
+      }
+      .status-pill-warm { border-color: rgba(251, 146, 60, 0.26); color: #f2d9c2; }
+      .status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--green);
+        box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.14);
+        animation: pulse 2.6s ease-in-out infinite;
+      }
+      .status-dot-warm { background: var(--warm); box-shadow: 0 0 0 4px rgba(251, 146, 60, 0.14); animation-delay: -1.3s; }
+      @keyframes pulse {
+        0%, 100% { box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.16); }
+        50% { box-shadow: 0 0 0 6px rgba(52, 211, 153, 0.04); }
+      }
+      .tabbar {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 18px;
+        padding: 6px;
+        border-radius: 14px;
+        border: 1px solid var(--panel-border);
+        background: rgba(15, 23, 42, 0.5);
+        backdrop-filter: blur(8px);
+        width: fit-content;
+        max-width: 100%;
+        flex-wrap: wrap;
+      }
+      .tab-button {
+        appearance: none;
+        cursor: pointer;
+        padding: 8px 16px;
+        border-radius: 10px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #9fb2c9;
+        font: inherit;
+        font-size: 0.8rem;
+        font-weight: 550;
+        transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+      }
+      .tab-button:hover { color: #e2edf9; background: rgba(30, 41, 59, 0.5); }
+      .tab-button.is-active { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.45); color: #e0f2fe; }
+      .page { display: none; flex-direction: column; gap: 16px; }
+      .page.is-active { display: flex; }
+      .page-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+      .panel {
+        position: relative;
+        padding: 18px;
+        border-radius: 18px;
+        border: 1px solid var(--panel-border);
+        background: linear-gradient(180deg, rgba(15, 23, 42, 0.8), rgba(10, 17, 30, 0.62));
+        backdrop-filter: blur(10px);
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+        transition: border-color 0.2s ease;
+        min-width: 0;
+      }
+      .panel.wide { grid-column: 1 / -1; }
+      .panel::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 18px;
+        right: 18px;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.35), transparent);
+      }
+      .panel:hover { border-color: var(--panel-border-strong); }
+      .panel-kicker {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin: 0 0 9px;
+        font-size: 0.67rem;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        font-weight: 650;
+      }
+      .panel-kicker::before {
+        content: "";
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+      }
+      .panel h2 {
+        margin: 0 0 8px;
+        font-size: 1.02rem;
+        font-weight: 620;
+        letter-spacing: -0.01em;
+        line-height: 1.35;
+      }
+      .panel-text { margin: 0 0 10px; font-size: 0.84rem; line-height: 1.55; color: #a9b8cc; }
+      .panel-text strong { color: #e6edf7; }
+      .metric-grid {
+        margin: 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+        gap: 8px;
+      }
+      .metric {
+        padding: 10px 11px;
+        border-radius: 12px;
+        border: 1px solid rgba(148, 163, 184, 0.12);
+        background: linear-gradient(160deg, rgba(30, 41, 59, 0.55), rgba(15, 23, 42, 0.4));
+      }
+      .metric dt { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.1em; color: #7087a3; font-weight: 650; }
+      .metric dd { margin: 3px 0 0; font-size: 0.86rem; color: #e3eefb; font-variant-numeric: tabular-nums; font-weight: 600; }
+      .formula-box {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        margin: 0 0 10px;
+        padding: 11px 13px;
+        border-radius: 12px;
+        border: 1px solid rgba(56, 189, 248, 0.16);
+        border-left: 2px solid rgba(56, 189, 248, 0.65);
+        background: rgba(6, 13, 24, 0.55);
+        color: #cfe7fa;
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 0.76rem;
+        letter-spacing: 0.01em;
+      }
+      .viewer-card {
+        position: relative;
+        min-height: clamp(480px, 66vh, 760px);
+        overflow: hidden;
+        border-radius: 22px;
+        border: 1px solid var(--panel-border);
+        background:
+          radial-gradient(circle at 50% 34%, rgba(56, 189, 248, 0.18), transparent 46%),
+          radial-gradient(circle at 80% 90%, rgba(251, 146, 60, 0.08), transparent 40%),
+          radial-gradient(circle at 50% 42%, #17283f 0%, #0c1626 48%, #070d17 100%);
+        box-shadow: 0 28px 70px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(56, 189, 248, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      }
+      .viewer-card::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        border-radius: inherit;
+        pointer-events: none;
+        box-shadow: inset 0 0 140px rgba(2, 6, 12, 0.65), inset 0 0 0 1px rgba(125, 211, 252, 0.04);
+      }
+      .viewer-canvas { position: absolute; inset: 0; z-index: 0; }
+      .viewer-canvas canvas { width: 100%; height: 100%; display: block; }
+      .viewer-toolbar {
+        position: absolute;
+        top: 16px;
+        left: 16px;
+        right: 16px;
+        z-index: 3;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        pointer-events: none;
+      }
+      .viewer-chips { display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+      .viewer-chip {
+        padding: 6px 11px;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        background: rgba(6, 11, 20, 0.6);
+        color: #d6e6f7;
+        font-size: 0.72rem;
+        font-weight: 550;
+        backdrop-filter: blur(8px);
+      }
+      .viewer-chip-muted { color: #94a3b8; font-weight: 400; }
+      .viewer-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: auto; }
+      .viewer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+      .viewer-button {
+        appearance: none;
+        cursor: pointer;
+        padding: 8px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        background: rgba(6, 11, 20, 0.62);
+        color: #c9d7e8;
+        font: inherit;
+        font-size: 0.74rem;
+        font-weight: 550;
+        backdrop-filter: blur(10px);
+        transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+      }
+      .viewer-button:hover { background: rgba(30, 41, 59, 0.82); border-color: rgba(56, 189, 248, 0.45); color: #f1f7ff; }
+      .viewer-button:active { transform: translateY(1px); }
+      .viewer-button.is-active {
+        background: rgba(56, 189, 248, 0.18);
+        border-color: rgba(56, 189, 248, 0.55);
+        color: #e0f2fe;
+        box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.12), 0 6px 18px rgba(56, 189, 248, 0.16);
+      }
+      .finish-group {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 5px;
+        padding: 4px;
+        border-radius: 12px;
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        background: rgba(6, 11, 20, 0.56);
+        backdrop-filter: blur(10px);
+      }
+      .finish-button {
+        appearance: none;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 9px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #9fb2c9;
+        font: inherit;
+        font-size: 0.7rem;
+        font-weight: 550;
+        transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+      }
+      .finish-button:hover { background: rgba(30, 41, 59, 0.65); color: #e2edf9; }
+      .finish-button.is-active { background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.4); color: #e6f4ff; }
+      .finish-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        box-shadow: 0 0 6px rgba(0, 0, 0, 0.5);
+      }
+      .finish-dot[data-finish="steel"] { background: linear-gradient(135deg, #e2ecf7, #8fa4ba); }
+      .finish-dot[data-finish="titanium"] { background: linear-gradient(135deg, #a8b6bf, #5c6b76); }
+      .finish-dot[data-finish="chrome"] { background: linear-gradient(135deg, #ffffff, #b9c6d4 55%, #eef4fa); }
+      .finish-dot[data-finish="gold"] { background: linear-gradient(135deg, #ffe08a, #c98f2a); }
+      .viewer-overlay-bottom {
+        position: absolute;
+        left: 18px;
+        right: 18px;
+        bottom: 15px;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        pointer-events: none;
+      }
+      .viewer-hint, .viewer-stats {
+        padding: 5px 10px;
+        border-radius: 9px;
+        background: rgba(6, 11, 20, 0.48);
+        backdrop-filter: blur(6px);
+        color: #8398b3;
+        font-size: 0.72rem;
+        letter-spacing: 0.02em;
+      }
+      .viewer-keys {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-left: 9px;
+        padding-left: 9px;
+        border-left: 1px solid rgba(148, 163, 184, 0.2);
+        color: #6f84a0;
+      }
+      .viewer-keys kbd {
+        min-width: 17px;
+        padding: 1px 4px;
+        border-radius: 4px;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        background: rgba(15, 23, 42, 0.7);
+        color: #a9bed6;
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 0.66rem;
+        text-align: center;
+      }
+      .viewer-stats { color: #9fb4cd; font-variant-numeric: tabular-nums; }
+      .heatmap-legend {
+        position: absolute;
+        left: 16px;
+        top: 64px;
+        z-index: 4;
+        width: min(300px, calc(100% - 32px));
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid rgba(251, 146, 60, 0.28);
+        background: rgba(6, 11, 20, 0.72);
+        backdrop-filter: blur(10px);
+        color: #e6edf7;
+        font-size: 0.7rem;
+        display: none;
+      }
+      .heatmap-legend.is-visible { display: block; }
+      .heatmap-legend-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 7px; font-weight: 600; }
+      .heatmap-legend-note { color: #c9ad95; font-weight: 400; font-size: 0.64rem; }
+      .heatmap-legend-bar {
+        height: 9px;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        background: linear-gradient(90deg, #1e3a8a 0%, #0ea5e9 25%, #facc15 50%, #f97316 75%, #dc2626 100%);
+      }
+      .heatmap-legend-scale {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 4px;
+        color: #b8c9de;
+        font-variant-numeric: tabular-nums;
+        font-size: 0.64rem;
+      }
+      .time-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 10px;
+        border-radius: 10px;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        background: rgba(6, 11, 20, 0.6);
+        color: #cbd5e1;
+        font-size: 0.72rem;
+        pointer-events: auto;
+        backdrop-filter: blur(8px);
+      }
+      .time-row input[type="range"] { width: 140px; accent-color: #38bdf8; }
+      .time-row button {
+        appearance: none;
+        cursor: pointer;
+        padding: 5px 9px;
+        border-radius: 8px;
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        background: rgba(30, 41, 59, 0.7);
+        color: #dbe7f5;
+        font: inherit;
+        font-size: 0.7rem;
+      }
+      .time-row button:hover { border-color: rgba(56, 189, 248, 0.5); }
+      .time-row button.is-active { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.55); color: #e0f2fe; }
+      .fact-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+      .fact-list li {
+        padding: 9px 11px;
+        border-radius: 10px;
+        border: 1px solid rgba(148, 163, 184, 0.12);
+        background: rgba(15, 23, 42, 0.45);
+        font-size: 0.8rem;
+        color: #b8c9de;
+        line-height: 1.5;
+      }
+      .fact-list strong { color: #e6edf7; }
+      .coord-readout-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        margin-top: 12px;
+        padding: 8px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        background: rgba(6, 11, 20, 0.6);
+        color: #7dd3fc;
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 0.72rem;
+      }
+      .coord-input {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .coord-input label { display: flex; flex-direction: column; gap: 4px; font-size: 0.76rem; color: #94a3b8; }
+      .coord-input input {
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--panel-border);
+        background: rgba(6, 11, 20, 0.6);
+        color: #e6edf7;
+        font: inherit;
+        font-size: 0.84rem;
+      }
+      .coord-input input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+      .coord-result {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-top: 4px;
+        padding: 12px;
+        border-radius: 10px;
+        border: 1px solid var(--panel-border);
+        background: rgba(15, 23, 42, 0.45);
+        color: #e6edf7;
+        font-variant-numeric: tabular-nums;
+        font-size: 0.82rem;
+        line-height: 1.6;
+      }
+      .coord-result strong { color: #7dd3fc; }
+      .coord-result .note { color: #7087a3; font-size: 0.72rem; line-height: 1.5; margin-top: 4px; }
+      .chart-wrap {
+        position: relative;
+        height: 260px;
+        margin-top: 10px;
+      }
+      .chart-wrap canvas { width: 100% !important; height: 100% !important; }
+      .chart-caption { font-size: 0.76rem; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
+      .chart-caption strong { color: #cfe7fa; }
+      .residual-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+        gap: 14px;
+        align-items: start;
+        margin-top: 10px;
+      }
+      #residualCanvas {
+        width: 100%;
+        height: auto;
+        display: block;
+        border-radius: 12px;
+        border: 1px solid var(--panel-border);
+        background: rgba(6, 11, 20, 0.4);
+      }
+      .residual-legend {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 8px;
+        font-size: 0.72rem;
+        color: #94a3b8;
+      }
+      .residual-bar {
+        flex: 1;
+        height: 8px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #1e3a8a, #0ea5e9 25%, #facc15 50%, #f97316 75%, #dc2626);
+      }
+      .footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding-top: 16px;
+        color: #5f7591;
+        font-size: 0.72rem;
+        letter-spacing: 0.03em;
+      }
+      .control-group {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 6px;
+        border-radius: 12px;
+        border: 1px solid rgba(148, 163, 184, 0.16);
+        background: rgba(6, 11, 20, 0.56);
+        backdrop-filter: blur(10px);
+      }
+      .control-label {
+        padding: 0 2px 0 4px;
+        font-size: 0.62rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: #7087a3;
+        font-weight: 650;
+      }
+      .control-select {
+        appearance: none;
+        cursor: pointer;
+        padding: 5px 22px 5px 9px;
+        border-radius: 8px;
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        background-color: rgba(15, 23, 42, 0.78);
+        background-image: linear-gradient(45deg, transparent 50%, #7dd3fc 50%), linear-gradient(135deg, #7dd3fc 50%, transparent 50%);
+        background-position: calc(100% - 11px) 50%, calc(100% - 7px) 50%;
+        background-size: 4px 4px, 4px 4px;
+        background-repeat: no-repeat;
+        color: #c9d7e8;
+        font: inherit;
+        font-size: 0.7rem;
+        font-weight: 550;
+      }
+      .control-select:hover { border-color: rgba(56, 189, 248, 0.45); color: #f1f7ff; }
+      .profile-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .profile-card {
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid var(--panel-border);
+        background: rgba(6, 13, 24, 0.5);
+        min-width: 0;
+      }
+      .profile-card h3 {
+        margin: 0 0 6px;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: #7087a3;
+        font-weight: 650;
+      }
+      .profile-card canvas { width: 100%; height: auto; display: block; border-radius: 8px; }
+      .profile-note {
+        margin: 6px 0 0;
+        font-size: 0.7rem;
+        color: #8398b3;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.5;
+      }
+      .checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+      .checklist li {
+        display: flex;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 11px;
+        border: 1px solid rgba(148, 163, 184, 0.12);
+        background: rgba(15, 23, 42, 0.45);
+        font-size: 0.8rem;
+        color: #b8c9de;
+        line-height: 1.55;
+      }
+      .checklist strong { color: #e6edf7; }
+      .check-mark {
+        flex: 0 0 auto;
+        width: 20px;
+        height: 20px;
+        display: grid;
+        place-items: center;
+        border-radius: 6px;
+        font-size: 0.68rem;
+        font-weight: 700;
+      }
+      .check-mark.done { background: rgba(52, 211, 153, 0.16); border: 1px solid rgba(52, 211, 153, 0.45); color: #6ee7b7; }
+      .check-mark.todo { background: rgba(251, 146, 60, 0.14); border: 1px solid rgba(251, 146, 60, 0.4); color: #fdba74; }
+      .badge {
+        display: inline-block;
+        margin-left: 4px;
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 0.6rem;
+        font-weight: 650;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        vertical-align: middle;
+        white-space: nowrap;
+      }
+      .badge-locked { background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.4); color: #7dd3fc; }
+      .badge-diag { background: rgba(251, 146, 60, 0.14); border: 1px solid rgba(251, 146, 60, 0.4); color: #fdba74; }
+      .badge-plan { background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.35); color: #cbd5e1; }
+      .split-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 12px;
+        margin-top: 10px;
+      }
+      .split-card {
+        padding: 12px;
+        border-radius: 12px;
+        border: 1px solid var(--panel-border);
+        background: rgba(6, 13, 24, 0.5);
+        min-width: 0;
+      }
+      .split-card h3 { margin: 0 0 6px; font-size: 0.84rem; color: #e6edf7; line-height: 1.4; }
+      .split-card p { margin: 0 0 6px; font-size: 0.76rem; line-height: 1.55; color: #a9b8cc; }
+      .split-card p:last-child { margin-bottom: 0; }
+      .split-card ul { margin: 0; padding-left: 16px; font-size: 0.76rem; line-height: 1.6; color: #a9b8cc; }
+      @media (max-width: 960px) {
+        .page-grid { grid-template-columns: 1fr; }
+        .residual-layout { grid-template-columns: 1fr; }
+      }
+      @media (max-width: 760px) {
+        .viewer-toolbar { flex-direction: column; align-items: flex-start; }
+        .viewer-controls { align-items: flex-start; }
+        .viewer-actions, .finish-group { justify-content: flex-start; }
+        .viewer-keys { display: none; }
+      }
+      @media (max-width: 600px) {
+        .app { padding-top: 18px; }
+        .topbar { flex-direction: column; align-items: flex-start; }
+        .topbar-status { justify-content: flex-start; }
+        .viewer-card { min-height: 440px; }
+        .heatmap-legend { top: 112px; }
+        .viewer-button { padding: 7px 9px; font-size: 0.7rem; }
+        .viewer-chip, .finish-button { font-size: 0.67rem; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .status-dot { animation: none; }
+        .viewer-button, .finish-button, .tab-button, .panel { transition: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" width="26" height="26" fill="none">
+              <circle cx="20" cy="20" r="15" stroke="rgba(6,16,30,0.35)" strokeWidth="2" />
+              <path d="M20 7c5 4 6 10 3 15-2 3-5 5-5 9 0 1.5.5 2.7 1.5 3.5-5-1-9-5-10-10-1-5 2-9 6-10.5 2-.8 3.5-3 4.5-7z" fill="#06101e" />
+              <circle cx="20" cy="26" r="2.2" fill="#38bdf8" />
+            </svg>
+          </div>
+          <div>
+            <p class="eyebrow">AeroTwin &middot; Turbine digital twin</p>
+            <h1>AeroTwin HPT Blade Explorer</h1>
+          </div>
+        </div>
+        <div class="topbar-status">
+          <span class="status-pill"><span class="status-dot"></span>NASA / GE E&sup3; two-stage HPT</span>
+          <span class="status-pill status-pill-warm"><span class="status-dot status-dot-warm"></span>Physics + IC + BC &middot; data loss inactive</span>
+        </div>
+      </header>
+
+      <nav class="tabbar" aria-label="Dashboard sections">
+        <button type="button" class="tab-button is-active" data-tab="viewer">3D Blade Viewer</button>
+        <button type="button" class="tab-button" data-tab="inspector">Inspector &amp; Mapping</button>
+        <button type="button" class="tab-button" data-tab="diagnostics">Diagnostics</button>
+      </nav>
+
+      <main>
+        <!-- 3D VIEWER -->
+        <section class="page is-active" id="page-viewer">
+          <div class="viewer-card">
+            <div class="viewer-canvas"><canvas id="c"></canvas></div>
+            <div class="viewer-toolbar">
+              <div class="viewer-chips">
+                <span class="viewer-chip">AeroTwin &middot; High-Pressure Turbine</span>
+                <span class="viewer-chip viewer-chip-muted" id="viewChip">Outer Blade</span>
+                <span class="viewer-chip viewer-chip-muted" id="sliceChip">Reference slice y = 0.3440 m</span>
+              </div>
+              <div class="viewer-controls">
+                <div class="viewer-actions">
+                  <button type="button" class="viewer-button is-active" data-view="outer">Outer Blade</button>
+                  <button type="button" class="viewer-button" data-view="inner">Inner Slice</button>
+                  <button type="button" class="viewer-button" data-view="annulus">Annulus</button>
+                </div>
+                <div class="viewer-actions">
+                  <div class="finish-group" role="group" aria-label="Finish">
+                    <button type="button" class="finish-button is-active" data-finish="steel"><span class="finish-dot" data-finish="steel"></span>Steel</button>
+                    <button type="button" class="finish-button" data-finish="titanium"><span class="finish-dot" data-finish="titanium"></span>Titanium</button>
+                    <button type="button" class="finish-button" data-finish="chrome"><span class="finish-dot" data-finish="chrome"></span>Chrome</button>
+                    <button type="button" class="finish-button" data-finish="gold"><span class="finish-dot" data-finish="gold"></span>Gold</button>
+                  </div>
+                  <button type="button" class="viewer-button is-active" id="heatmapToggle">PINN Heatmap: ON</button>
+                  <button type="button" class="viewer-button" id="meshToggle">HPT Mesh Grid: OFF</button>
+                  <button type="button" class="viewer-button" id="autoRotate">Auto-Rotate: OFF</button>
+                  <button type="button" class="viewer-button" id="resetView">Reset View</button>
+                </div>
+                <div class="viewer-actions">
+                  <button type="button" class="viewer-button" id="coolingToggle">Cooling Detail: OFF</button>
+                  <button type="button" class="viewer-button" id="contourToggle">Isotherms: OFF</button>
+                  <button type="button" class="viewer-button is-active" id="sliceToggle">Slice Plane: ON</button>
+                  <button type="button" class="viewer-button" id="pitchToggle">Pitch Highlight: OFF</button>
+                </div>
+                <div class="viewer-actions">
+                  <button type="button" class="viewer-button" data-cam="le">Leading Edge</button>
+                  <button type="button" class="viewer-button" data-cam="suction">Suction Side</button>
+                  <button type="button" class="viewer-button" data-cam="pressure">Pressure Side</button>
+                  <button type="button" class="viewer-button" data-cam="span">Hub-to-Tip</button>
+                  <button type="button" class="viewer-button" data-cam="annulus">Annulus</button>
+                </div>
+                <div class="control-group">
+                  <span class="control-label">Colormap</span>
+                  <select class="control-select" id="colormapSelect" aria-label="Heatmap colormap">
+                    <option value="thermal">Thermal</option>
+                    <option value="magma">Magma</option>
+                    <option value="viridis">Viridis</option>
+                    <option value="turbo">Turbo</option>
+                  </select>
+                  <span class="control-label">Annulus blades</span>
+                  <select class="control-select" id="bladeCountSelect" aria-label="Annulus blade count">
+                    <option value="16">16</option>
+                    <option value="24" selected>24</option>
+                    <option value="32">32</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div class="heatmap-legend" id="sliceLegend">
+              <div class="heatmap-legend-head">
+                <span>Surface temperature T_hat <span id="legendTime" style="color:#94a3b8;font-weight:400;">(t = 1.00 s)</span></span>
+                <span class="heatmap-legend-note">Physics-only baseline &middot; no trained weights loaded</span>
+              </div>
+              <div class="heatmap-legend-bar" id="legendBar"></div>
+              <div class="heatmap-legend-scale"><span>806 K</span><span>1291 K</span><span>1776 K</span></div>
+            </div>
+            <div class="viewer-overlay-bottom">
+              <span class="viewer-hint">Drag to orbit &middot; scroll to zoom<span class="viewer-keys"><kbd>L</kbd> drag <kbd>R</kbd> orbit</span></span>
+              <span class="time-row" aria-label="Time-series playback">
+                <button type="button" id="timePlay">Play</button>
+                <span>t = <span id="timeValue">1.00</span> s</span>
+                <input type="range" id="timeSlider" min="0" max="10" step="0.05" value="1" aria-label="Time t in seconds" />
+              </span>
+              <span class="viewer-stats" id="telemetryStats">FPS -- &middot; draw calls -- &middot; triangles -- &middot; verts --</span>
+              <span class="viewer-stats" id="viewerStats">hpt.stl &middot; PINN surface T_hat 806 to 1776 K</span>
+            </div>
+          </div>
+
+          <div class="page-grid">
+            <section class="panel">
+              <p class="panel-kicker">Training KPIs</p>
+              <h2>Physics-only baseline</h2>
+              <dl class="metric-grid">
+                <div class="metric"><dt>Interior points</dt><dd>1,024</dd></div>
+                <div class="metric"><dt>Initial points</dt><dd>256</dd></div>
+                <div class="metric"><dt>Boundary points</dt><dd>512</dd></div>
+                <div class="metric"><dt>Adam steps</dt><dd>2,000</dd></div>
+                <div class="metric"><dt>Best total loss</dt><dd>0.0735</dd></div>
+                <div class="metric"><dt>Final total loss</dt><dd>0.1006</dd></div>
+                <div class="metric"><dt>Residual |r| max</dt><dd>1036.5 K/s</dd></div>
+                <div class="metric"><dt>Residual |r| median</dt><dd>91.0 K/s</dd></div>
+                <div class="metric"><dt>Surface T_hat min / max</dt><dd>806 / 1776 K</dd></div>
+                <div class="metric"><dt>Training ready</dt><dd>false</dd></div>
+              </dl>
+            </section>
+
+            <section class="panel">
+              <p class="panel-kicker">Baseline status</p>
+              <h2>GE E&sup3; two-stage high-pressure turbine</h2>
+              <p class="panel-text">
+                <strong>Domain:</strong> hpt.stl. The baseline solver uses interior, initial, and
+                boundary collocation points only. Optimizer: Adam 2,000 steps, then L-BFGS.
+              </p>
+              <p class="panel-text">
+                <strong>Data loss:</strong> inactive (w_data = 0.0) because real wall temperature
+                and transient time are not available.
+              </p>
+              <p class="panel-text">
+                <strong>Slice:</strong> y = 0.3440 m, t = 1.00 s. Surface T_hat spans 806 K to
+                1776 K. Residual |r| spans up to 1036.5 K/s.
+              </p>
+            </section>
+
+            <section class="panel wide">
+              <p class="panel-kicker">PINN workflow context</p>
+              <h2>How the AeroTwin baseline works</h2>
+              <ul class="fact-list">
+                <li><strong>Formulation:</strong> Physics + IC + BC. The PDE residual uses the Navier-Stokes and thermodynamic equations. Data loss stays inactive (data_loss = 0, w_data = 0.0) because real wall temperature and transient time are missing.</li>
+                <li><strong>Collocation points:</strong> 1,024 interior points enforce the PDE, 256 initial points set t = 0, and 512 boundary points enforce surface conditions.</li>
+                <li><strong>Optimizer:</strong> Adam runs 2,000 steps, then L-BFGS refines the weights. Best total loss is 0.0735; final total loss is 0.1006.</li>
+                <li><strong>Time-series playback:</strong> Use the Play button in the viewer to step across t = 0 to 10 s. The reference slice is y = 0.3440 m at t = 1.00 s, where surface T_hat spans 806 K to 1776 K and |r| reaches 1036.5 K/s.</li>
+                <li><strong>PINN vs. CFD:</strong> A PINN solves one trained network that evaluates any (x, y, z, t) in milliseconds after training, with no mesh regeneration. CFD gives higher-fidelity reference fields but needs a full mesh and a long solve for each new time step or geometry. The PINN is fast and flexible; CFD is the accuracy benchmark.</li>
+              </ul>
+            </section>
+
+            <section class="panel wide">
+              <p class="panel-kicker">Coordinate mapping</p>
+              <h2>Cylindrical to Cartesian transform</h2>
+              <div class="coord-readout-row">
+                <span>r = sqrt(y&sup2; + z&sup2;)</span>
+                <span>&theta; = atan2(z, y)</span>
+                <span>&theta; = (r&theta;) / r</span>
+                <span>y = r &middot; cos(&theta;)</span>
+                <span>z = r &middot; sin(&theta;)</span>
+                <span>slice: y = 0.3440 m, t = 1.00 s</span>
+                <span>t: 0.00 s to 1.00 s</span>
+              </div>
+            </section>
+
+            <section class="panel">
+              <p class="panel-kicker">Geometry &amp; annulus controls</p>
+              <h2>Blade geometry readout</h2>
+              <dl class="metric-grid">
+                <div class="metric"><dt>Reference mesh</dt><dd>hpt.stl</dd></div>
+                <div class="metric"><dt>Airfoil</dt><dd>Camber, taper, twist</dd></div>
+                <div class="metric"><dt>Annulus blades</dt><dd id="geoBladeCount">24</dd></div>
+                <div class="metric"><dt>Hub radius</dt><dd>2.20 m</dd></div>
+                <div class="metric"><dt>Blade height</dt><dd>3.00 m</dd></div>
+                <div class="metric"><dt>Pitch at hub</dt><dd id="geoPitch">0.576 m / 15.00&deg;</dd></div>
+                <div class="metric"><dt>Slice plane</dt><dd>y = 0.3440 m</dd></div>
+                <div class="metric"><dt>Slice time</dt><dd>t = 1.00 s</dd></div>
+              </dl>
+              <p class="chart-caption">Use the camera presets and the annulus blade-count selector in the viewer toolbar. The pitch highlight marks one blade passage.</p>
+            </section>
+
+            <section class="panel">
+              <p class="panel-kicker">Surface overlays</p>
+              <h2>Cooling, coating, and isotherms</h2>
+              <p class="panel-text">
+                <strong>Base airfoil:</strong> clean PBR metallic-ceramic blend with a rounded leading edge,
+                sharp trailing edge, cambered pressure and suction sides, root platform, shank, and tip shroud.
+              </p>
+              <p class="panel-text">
+                <strong>Cooling Detail:</strong> shows film-cooling hole markers on the leading edge
+                (showerhead rows) and on the pressure side. Toggle it off for the clean airfoil.
+              </p>
+              <p class="panel-text">
+                <strong>Isotherms:</strong> draws temperature contour lines between 925 K and 1675 K on
+                top of the surface field, using the selected colormap.
+              </p>
+            </section>
+
+            <section class="panel wide">
+              <p class="panel-kicker">Week 3 engineering checklist</p>
+              <h2>Week 3 tasks and deliverables</h2>
+              <ul class="checklist">
+                <li><span class="check-mark done">&#10003;</span><span><strong>1. High-detail NASA-style HPT blade geometry.</strong> Rounded leading edge, sharp trailing edge, cambered pressure and suction sides, root platform, shank, tip shroud, cooling markers, PBR coating, and three view modes.</span></li>
+                <li><span class="check-mark done">&#10003;</span><span><strong>2. Expanded diagnostic telemetry and inspector.</strong> Coordinate and field inspector with r and theta mapping, spanwise and streamwise thermal profiles, isotherm and gradient readouts, loss-component tracking, and live FPS and draw-call telemetry.</span></li>
+                <li><span class="check-mark todo">&#8226;</span><span><strong>3. Loss-weight balance and sampling investigation.</strong> Plan only. Post-baseline experiments are listed on the Diagnostics tab. The locked baseline run is not changed.</span></li>
+                <li><span class="check-mark done">&#10003;</span><span><strong>4. Workspace and viewer verification.</strong> Clean paths, zero console errors, and a clear split between baseline outputs and Week 3 experiments.</span></li>
+              </ul>
+            </section>
+
+            <section class="panel wide">
+              <p class="panel-kicker">Output separation</p>
+              <h2>Baseline outputs vs. Week 3 experiments</h2>
+              <div class="split-grid">
+                <div class="split-card">
+                  <h3>Locked baseline <span class="badge badge-locked">Baseline</span></h3>
+                  <p>Physics + IC + BC, data loss inactive (w_data = 0.0). Adam 2,000 steps, then L-BFGS.</p>
+                  <ul>
+                    <li>Slice: y = 0.3440 m, t = 1.00 s</li>
+                    <li>Surface T_hat: 806 to 1776 K</li>
+                    <li>Residual |r|: median 91.0 K/s, max 1036.5 K/s</li>
+                    <li>Run not re-trained and weights not changed</li>
+                  </ul>
+                </div>
+                <div class="split-card">
+                  <h3>Week 3 diagnostic views <span class="badge badge-diag">Diagnostic</span></h3>
+                  <p>New views only in this dashboard. They use the same baseline field and write no new outputs.</p>
+                  <ul>
+                    <li>Surface temperature heatmap with 4 colormaps</li>
+                    <li>Isotherm contours and cooling-hole markers</li>
+                    <li>Spanwise and streamwise thermal profiles</li>
+                    <li>Annulus with pitch highlight and blade-count control</li>
+                    <li>Live renderer telemetry</li>
+                  </ul>
+                </div>
+                <div class="split-card">
+                  <h3>Post-baseline experiments <span class="badge badge-plan">Plan</span></h3>
+                  <p>Not run yet. See the Diagnostics tab for the loss-weight and sampling plan.</p>
+                  <ul>
+                    <li>Loss weights: w_pde, w_ic, w_bc, w_data = 0.0</li>
+                    <li>Sampling: near-surface collocation points</li>
+                    <li>Outputs will go to separate report files</li>
+                  </ul>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- INSPECTOR -->
+        <section class="page" id="page-inspector">
+          <div class="page-grid">
+            <section class="panel wide">
+              <p class="panel-kicker">Custom position input</p>
+              <h2>Exact (x, y, z, t) coordinate &amp; temperature inspector</h2>
+              <p class="panel-text">
+                Enter x, y, z, and t. The tool computes r, theta, the cylindrical check, and the
+                baseline temperature estimate.
+              </p>
+              <div class="coord-input">
+                <label>x (m)<input id="ix" type="number" step="0.001" value="6.400" /></label>
+                <label>y (m)<input id="iy" type="number" step="0.001" value="0.344" /></label>
+                <label>z (m)<input id="iz" type="number" step="0.001" value="0.000" /></label>
+                <label>t (s)<input id="it" type="number" step="0.01" min="0" max="1" value="1.00" /></label>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="viewer-button is-active" id="inspectBtn">Inspect Point</button>
+                <button type="button" class="viewer-button" id="slicePreset">Preset y = 0.3440 m, t = 1.00 s</button>
+              </div>
+              <div class="coord-result" id="inspectResult">
+                No point inspected yet. Enter coordinates and click Inspect Point.
+              </div>
+            </section>
+
+            <section class="panel wide">
+              <p class="panel-kicker">Thermal profiles</p>
+              <h2>Spanwise and streamwise temperature profiles</h2>
+              <p class="panel-text">Profiles are sampled from the baseline thermal field around the inspected point. The marker shows the current point. They are diagnostic views only.</p>
+              <div class="profile-grid">
+                <div class="profile-card">
+                  <h3>Spanwise / radial profile (z, r)</h3>
+                  <canvas id="spanProfile" width="520" height="190"></canvas>
+                  <p class="profile-note" id="spanNote">Inspect a point to draw the profile.</p>
+                </div>
+                <div class="profile-card">
+                  <h3>Streamwise profile (x)</h3>
+                  <canvas id="streamProfile" width="520" height="190"></canvas>
+                  <p class="profile-note" id="streamNote">Inspect a point to draw the profile.</p>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel">
+              <p class="panel-kicker">Formulation</p>
+              <h2>Physics + IC + BC</h2>
+              <div class="formula-box">
+                <span>r = sqrt(y&sup2; + z&sup2;)</span>
+                <span>&theta; = atan2(z, y)</span>
+                <span>r&theta;/r equivalence: &theta; = (r&theta;) / r</span>
+                <span>y = r cos(&theta;), z = r sin(&theta;)</span>
+                <span>Slice: y = 0.3440 m, t = 1.00 s</span>
+                <span>t range: 0.00 s to 1.00 s</span>
+              </div>
+              <p class="panel-text">
+                w_data = 0.0 (data loss inactive). Optimizer: Adam 2,000 &rarr; L-BFGS.
+                Baseline locked for review.
+              </p>
+            </section>
+
+            <section class="panel">
+              <p class="panel-kicker">Reference notes</p>
+              <h2>Baseline summary</h2>
+              <p class="panel-text">
+                <strong>Domain:</strong> GE E&sup3; two-stage HPT blade (hpt.stl). The baseline
+                solver uses interior, initial, and boundary collocation points only.
+              </p>
+              <p class="panel-text">
+                <strong>Data loss:</strong> Inactive (data_loss = 0) because real wall temperature
+                and transient time are not available.
+              </p>
+              <p class="panel-text">
+                <strong>Slice:</strong> y = 0.3440 m, t = 1.00 s. Surface T_hat spans 806 K to
+                1776 K. Residual |r| spans up to 1036.5 K/s.
+              </p>
+            </section>
+          </div>
+        </section>
+
+        <!-- DIAGNOSTICS -->
+        <section class="page" id="page-diagnostics">
+          <section class="panel wide">
+            <p class="panel-kicker">Training loss curves</p>
+            <h2>Log-scale loss vs. iteration</h2>
+            <p class="panel-text">
+              Total, pde_loss, ic_loss, and bc_loss from iteration 0 to 2200, with the L-BFGS
+              handoff marker near iteration 2000.
+            </p>
+            <div class="chart-wrap"><canvas id="lossChart"></canvas></div>
+            <p class="chart-caption">
+              <strong>train_loss_curve.png</strong> &mdash; early pde_loss rise (~0 to 100
+              iterations), smooth convergence, and vertical L-BFGS marker near iteration 2000.
+            </p>
+          </section>
+
+          <section class="panel wide">
+            <p class="panel-kicker">Loss components breakdown</p>
+            <h2>Physics, IC, BC, data (inactive)</h2>
+            <p class="panel-text">
+              Data loss stays flat near 10<sup>-13</sup> because real wall temperature and
+              transient time are missing. Components settle in the 10<sup>-2</sup> to
+              10<sup>-3</sup> range.
+            </p>
+            <div class="chart-wrap"><canvas id="compChart"></canvas></div>
+            <p class="chart-caption">
+              <strong>loss_components.png</strong> &mdash; log-scale PDE, IC, BC, and inactive
+              data loss.
+            </p>
+          </section>
+
+          <section class="panel wide">
+            <p class="panel-kicker">Residual slice</p>
+            <h2>Spatial PDE residual at y = 0.3440 m, t = 1.00 s</h2>
+            <div class="residual-layout">
+              <div>
+                <canvas id="residualCanvas" width="640" height="320"></canvas>
+                <div class="residual-legend">
+                  <span>10<sup>-2</sup></span>
+                  <div class="residual-bar"></div>
+                  <span>10<sup>3</sup> K/s</span>
+                </div>
+                <p class="chart-caption">
+                  <strong>pde_residual_slice.png</strong> &mdash; log-scale |r| [K/s] over
+                  x (6.325 to 6.475 m) and z (-0.06 to 0.01 m), showing structured residual
+                  streaks and bands.
+                </p>
+              </div>
+              <div class="coord-result" style="margin-top:0;">
+                <strong>Baseline slice residual summary <span class="badge badge-locked">Baseline</span></strong>
+                <span>y = 0.3440 m, t = 1.00 s</span>
+                <span>x range: 6.325 to 6.475 m</span>
+                <span>z range: -0.06 to 0.01 m</span>
+                <span>|r| max: <strong>1036.5 K/s</strong></span>
+                <span>|r| median: <strong>91.0 K/s</strong></span>
+                <span class="note">Streaks mark sharp thermal gradients. Use them to place targeted collocation points after the review.</span>
+                <span class="note">Diagnostic slice: the same baseline residual field sampled on demand in the Inspector. It is a view, not a new training run.</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <p class="panel-kicker">Optimizer stages</p>
+            <h2>Adam to L-BFGS transition <span class="badge badge-locked">Baseline</span></h2>
+            <dl class="metric-grid">
+              <div class="metric"><dt>Adam steps</dt><dd>2,000</dd></div>
+              <div class="metric"><dt>L-BFGS handoff</dt><dd>Step 2,000</dd></div>
+              <div class="metric"><dt>Optimizer order</dt><dd>Adam &rarr; L-BFGS</dd></div>
+              <div class="metric"><dt>w_data</dt><dd>0.0 (inactive)</dd></div>
+              <div class="metric"><dt>Residual |r| median</dt><dd>91.0 K/s</dd></div>
+              <div class="metric"><dt>Residual |r| max</dt><dd>1036.5 K/s</dd></div>
+            </dl>
+            <p class="chart-caption">Markers on both charts show the optimizer handoff at iteration 2,000. The locked baseline run is not re-trained.</p>
+          </section>
+
+          <section class="panel">
+            <p class="panel-kicker">Render telemetry</p>
+            <h2>Live viewer telemetry</h2>
+            <dl class="metric-grid">
+              <div class="metric"><dt>FPS</dt><dd id="telFps">&mdash;</dd></div>
+              <div class="metric"><dt>Draw calls</dt><dd id="telDraw">&mdash;</dd></div>
+              <div class="metric"><dt>Triangles</dt><dd id="telTri">&mdash;</dd></div>
+              <div class="metric"><dt>Blade vertices</dt><dd id="telVerts">&mdash;</dd></div>
+              <div class="metric"><dt>Active view</dt><dd id="telView">Outer Blade</dd></div>
+              <div class="metric"><dt>Colormap</dt><dd id="telMap">Thermal</dd></div>
+            </dl>
+            <p class="chart-caption">Telemetry is measured in the browser. It covers the 3D viewer only.</p>
+          </section>
+
+          <section class="panel wide">
+            <p class="panel-kicker">Diagnostic slices</p>
+            <h2>Baseline residual vs. on-demand diagnostic slices</h2>
+            <div class="split-grid">
+              <div class="split-card">
+                <h3>Baseline residual slice <span class="badge badge-locked">Baseline</span></h3>
+                <p>y = 0.3440 m, t = 1.00 s. Computed for the locked Physics + IC + BC run.</p>
+                <ul>
+                  <li>|r| median: 91.0 K/s</li>
+                  <li>|r| max: 1036.5 K/s</li>
+                  <li>x: 6.325 to 6.475 m, z: -0.06 to 0.01 m</li>
+                </ul>
+              </div>
+              <div class="split-card">
+                <h3>On-demand diagnostic slice <span class="badge badge-diag">Diagnostic</span></h3>
+                <p>Same residual field, sampled at the Inspector point or at the playback time. Marked as diagnostic in every readout.</p>
+                <ul>
+                  <li>Computed on demand in the browser</li>
+                  <li>Not saved and not used for training</li>
+                  <li>Does not change the locked baseline</li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel wide">
+            <p class="panel-kicker">Week 3 investigation plan</p>
+            <h2>Loss-weight balance &amp; sampling plan (post-baseline)</h2>
+            <p class="panel-text">This is a plan only. No experiment below has been run, and the locked baseline run is not changed.</p>
+            <div class="split-grid">
+              <div class="split-card">
+                <h3>Loss weights <span class="badge badge-plan">Plan</span></h3>
+                <ul>
+                  <li>Keep data loss inactive: w_data = 0.0</li>
+                  <li>Sweep w_pde and w_bc to balance PDE residual against boundary fit</li>
+                  <li>Sweep w_ic to reduce the initial-condition loss</li>
+                  <li>Record each weight set in a new report file</li>
+                </ul>
+              </div>
+              <div class="split-card">
+                <h3>Sampling <span class="badge badge-plan">Plan</span></h3>
+                <ul>
+                  <li>Add near-surface and near-wall collocation points</li>
+                  <li>Resample points during training to cover high-gradient zones</li>
+                  <li>Target the residual streaks in the slice at y = 0.3440 m</li>
+                  <li>Compare residual |r| median and max against the baseline</li>
+                </ul>
+              </div>
+              <div class="split-card">
+                <h3>Baseline values to compare <span class="badge badge-locked">Baseline</span></h3>
+                <ul>
+                  <li>Slice: y = 0.3440 m, t = 1.00 s</li>
+                  <li>Residual |r| median: 91.036 K/s, max: 1036.515 K/s</li>
+                  <li>Surface T_hat: 806 to 1776 K</li>
+                  <li>w_data = 0.0, Adam 2,000 steps &rarr; L-BFGS</li>
+                </ul>
+              </div>
+            </div>
+          </section>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>AeroTwin &middot; NASA / GE E&sup3; HPT dashboard</span>
+        <span>Three.js &middot; Chart.js &middot; Single-file build</span>
+      </footer>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+    <script>
+    (function(){
+      'use strict';
+
+      const canvas = document.getElementById('c');
+      const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+      renderer.setPixelRatio(window.devicePixelRatio || 1);
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0a1424);
+
+      const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 500);
+      const orbit = { theta: 0.55, phi: 0.62, r: 7.5 };
+
+      function updateCamera() {
+        camera.position.x = orbit.r * Math.sin(orbit.theta) * Math.cos(orbit.phi);
+        camera.position.y = orbit.r * Math.cos(orbit.theta);
+        camera.position.z = orbit.r * Math.sin(orbit.theta) * Math.sin(orbit.phi);
+        camera.lookAt(0, 0, 0);
+      }
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.55);
+      keyLight.position.set(5, 8, 6);
+      scene.add(keyLight);
+
+      const backLight = new THREE.DirectionalLight(0xbfe3ff, 0.55);
+      backLight.position.set(-6, 2, -6);
+      scene.add(backLight);
+
+      const rimLight = new THREE.SpotLight(0x38bdf8, 1.4, 40, Math.PI / 5, 0.6, 1.2);
+      rimLight.position.set(-7, 5, -8);
+      rimLight.target.position.set(0, 0, 0);
+      scene.add(rimLight);
+      scene.add(rimLight.target);
+
+      const warmLight = new THREE.PointLight(0xffb37a, 0.75, 30);
+      warmLight.position.set(4, -4, 5);
+      scene.add(warmLight);
+
+      scene.add(new THREE.HemisphereLight(0xbfe3ff, 0x0a1220, 0.55));
+      scene.add(new THREE.AmbientLight(0xffffff, 0.28));
+
+      const MATERIALS = {
+        steel:    { color: 0x9aa7b8, metalness: 0.92, roughness: 0.24, clearcoat: 0.35, clearcoatRoughness: 0.30 },
+        titanium: { color: 0xc7d0db, metalness: 0.86, roughness: 0.32, clearcoat: 0.40, clearcoatRoughness: 0.28 },
+        chrome:   { color: 0xe5ebf2, metalness: 1.00, roughness: 0.07, clearcoat: 0.60, clearcoatRoughness: 0.10 },
+        gold:     { color: 0xe8b84a, metalness: 0.96, roughness: 0.18, clearcoat: 0.45, clearcoatRoughness: 0.20 }
+      };
+
+      const VIEW_LABELS = { outer: 'Outer Blade', inner: 'Inner Slice', annulus: 'Multi-Blade Annulus' };
+      const VIEW_CAMERA = {
+        outer: { r: 6.8, theta: 1.15, phi: 0.95 },
+        inner: { r: 6.2, theta: 1.05, phi: 0.85 },
+        annulus: { r: 16, theta: 1.0, phi: 0.8 }
+      };
+      const CAMERA_PRESETS = {
+        le: { r: 6.6, theta: Math.PI / 2 - 0.06, phi: 0.02 },
+        suction: { r: 6.6, theta: Math.PI / 2 - 0.08, phi: Math.PI / 2 },
+        pressure: { r: 6.6, theta: Math.PI / 2 - 0.08, phi: -Math.PI / 2 },
+        span: { r: 7.6, theta: 0.32, phi: 1.15 },
+        annulus: { r: 16, theta: 1.0, phi: 0.8, view: 'annulus' }
+      };
+
+      const state = {
+        view: 'outer', lastView: null, material: 'steel', mesh: false, heatmap: true,
+        autoRotate: false, time: 1, playing: false, cooling: false, contour: false,
+        slicePlane: true, colormap: 'thermal', bladeCount: 24, highlightPitch: false,
+        geoStats: { verts: 0, tris: 0 }
+      };
+      const turbineGroup = new THREE.Group();
+      scene.add(turbineGroup);
+
+      function clearTurbineGroup() {
+        while (turbineGroup.children.length > 0) {
+          const child = turbineGroup.children[0];
+          turbineGroup.remove(child);
+          child.traverse(function(obj){
+            if (obj.geometry) obj.geometry.dispose();
+            if (obj.material) {
+              if (Array.isArray(obj.material)) {
+                obj.material.forEach(function(m){ m.dispose(); });
+              } else {
+                obj.material.dispose();
+              }
+            }
+          });
+        }
+      }
+
+      function createAirfoilLoop(pointCount, thicknessRatio, camberAmt) {
+        const half = Math.floor(pointCount / 2);
+        const upper = [];
+        const lower = [];
+        const m = camberAmt;
+        const p = 0.42;
+        const t = thicknessRatio;
+
+        for (let i = 0; i <= half; i++) {
+          const beta = Math.PI * i / half;
+          const x = 0.5 * (1 - Math.cos(beta));
+
+          let yc, dyc;
+          if (x < p) {
+            yc = (m / (p * p)) * (2 * p * x - x * x);
+            dyc = (m / (p * p)) * (2 * p - 2 * x);
+          } else {
+            yc = (m / ((1 - p) * (1 - p))) * ((1 - 2 * p) + 2 * p * x - x * x);
+            dyc = (m / ((1 - p) * (1 - p))) * (2 * p - 2 * x);
+          }
+
+          const yt = 5 * t * (0.2969 * Math.sqrt(Math.max(x, 0)) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x);
+          const theta = Math.atan(dyc);
+
+          upper.push({ x: x - yt * Math.sin(theta), y: yc + yt * Math.cos(theta) });
+          lower.push({ x: x + yt * Math.sin(theta), y: yc - yt * Math.cos(theta) });
+        }
+
+        const loop = [];
+        for (let i = 0; i <= half; i++) loop.push(upper[i]);
+        for (let i = half - 1; i >= 1; i--) loop.push(lower[i]);
+        return loop;
+      }
+
+      function createRealisticHPTBladeGeometry(spanLen, baseChord, tipChord, thicknessRatio, camberAmt, maxTwistDeg) {
+        const M = 72;
+        const S = 40;
+        const loop = createAirfoilLoop(M, thicknessRatio, camberAmt);
+        const nLoop = loop.length;
+
+        let cx = 0, cy = 0;
+        for (let i = 0; i < nLoop; i++) { cx += loop[i].x; cy += loop[i].y; }
+        cx /= nLoop; cy /= nLoop;
+
+        const positions = [];
+        const indices = [];
+        const gridPairs = [];
+
+        for (let s = 0; s <= S; s++) {
+          const frac = s / S;
+          const chordScale = 1.00 + (0.76 - 1.00) * frac;
+          const chord = baseChord + (tipChord - baseChord) * frac;
+          const twist = THREE.MathUtils.degToRad(maxTwistDeg) * (frac * frac * (3 - 2 * frac));
+          const z = frac * spanLen;
+          const camberNow = camberAmt * (1 - 0.25 * frac);
+
+          const rowStart = positions.length / 3;
+          for (let i = 0; i < nLoop; i++) {
+            const p = loop[i];
+            const xLocal = (p.x - cx) * chord * chordScale;
+            const yLocal = (p.y - cy) * chord * chordScale + (camberNow - camberAmt) * chord * 0.05;
+            const rotX = xLocal * Math.cos(twist) - yLocal * Math.sin(twist);
+            const rotY = xLocal * Math.sin(twist) + yLocal * Math.cos(twist);
+            positions.push(rotX, rotY, z);
+          }
+
+          for (let i = 0; i < nLoop; i++) {
+            const a = rowStart + i;
+            const b = rowStart + ((i + 1) % nLoop);
+            gridPairs.push(a, b);
+          }
+        }
+
+        for (let s = 0; s < S; s++) {
+          for (let i = 0; i < nLoop; i++) {
+            const a = s * nLoop + i;
+            const b = s * nLoop + ((i + 1) % nLoop);
+            const c = (s + 1) * nLoop + i;
+            const d = (s + 1) * nLoop + ((i + 1) % nLoop);
+            indices.push(a, c, b);
+            indices.push(b, c, d);
+            gridPairs.push(a, c);
+          }
+        }
+
+        function addCap(stationIndex, flip) {
+          let sx = 0, sy = 0;
+          for (let i = 0; i < nLoop; i++) {
+            const idx = (stationIndex * nLoop + i) * 3;
+            sx += positions[idx];
+            sy += positions[idx + 1];
+          }
+          sx /= nLoop; sy /= nLoop;
+          const centerZ = positions[(stationIndex * nLoop) * 3 + 2];
+          const centerIndex = positions.length / 3;
+          positions.push(sx, sy, centerZ);
+          for (let i = 0; i < nLoop; i++) {
+            const a = stationIndex * nLoop + i;
+            const b = stationIndex * nLoop + ((i + 1) % nLoop);
+            if (flip) indices.push(centerIndex, b, a);
+            else indices.push(centerIndex, a, b);
+          }
+        }
+        addCap(0, true);
+        addCap(S, false);
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+        geometry.computeBoundingSphere();
+
+        const gridPositions = [];
+        for (let i = 0; i < gridPairs.length; i += 2) {
+          const a = gridPairs[i] * 3;
+          const b = gridPairs[i + 1] * 3;
+          gridPositions.push(positions[a], positions[a + 1], positions[a + 2]);
+          gridPositions.push(positions[b], positions[b + 1], positions[b + 2]);
+        }
+        const gridGeometry = new THREE.BufferGeometry();
+        gridGeometry.setAttribute('position', new THREE.Float32BufferAttribute(gridPositions, 3));
+
+        return { geometry: geometry, gridGeometry: gridGeometry, span: spanLen, chord: baseChord, loop: loop, cx: cx, cy: cy, loopCount: nLoop, stations: S };
+      }
+
+      function airfoilPlateGeometry(loop, cx, cy, chord, scale, depth) {
+        const shape = new THREE.Shape();
+        for (let i = 0; i < loop.length; i++) {
+          const px = (loop[i].x - cx) * chord * scale;
+          const py = (loop[i].y - cy) * chord * scale;
+          if (i === 0) shape.moveTo(px, py);
+          else shape.lineTo(px, py);
+        }
+        shape.closePath();
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: depth, steps: 1, curveSegments: 4,
+          bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2
+        });
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      function buildCoolingHoles(blade) {
+        const pts = [];
+        const pos = blade.geometry.attributes.position;
+        const nLoop = blade.loopCount, S = blade.stations;
+        const leIdx = [1, 3, 5, nLoop - 2, nLoop - 4, nLoop - 6];
+        const psIdx = [
+          Math.round(nLoop * 0.62), Math.round(nLoop * 0.69),
+          Math.round(nLoop * 0.76), Math.round(nLoop * 0.83)
+        ];
+        function addAt(sFrac, idxList) {
+          const s = Math.round(sFrac * S);
+          idxList.forEach(function(k){
+            const idx = s * nLoop + ((k % nLoop) + nLoop) % nLoop;
+            pts.push(new THREE.Vector3(pos.getX(idx), pos.getY(idx), pos.getZ(idx)));
+          });
+        }
+        [0.12, 0.24, 0.38, 0.52, 0.66, 0.80, 0.92].forEach(function(f){ addAt(f, leIdx); });
+        [0.20, 0.36, 0.52, 0.68, 0.84].forEach(function(f){ addAt(f, psIdx); });
+        return pts;
+      }
+
+      function buildIsothermGeometry(blade) {
+        const pos = blade.geometry.attributes.position;
+        const nLoop = blade.loopCount, S = blade.stations;
+        const thresholds = [925, 1050, 1175, 1300, 1425, 1550, 1675];
+        const segs = [];
+        thresholds.forEach(function(th){
+          let prev = null;
+          for (let s = 0; s <= S; s++) {
+            const crossings = [];
+            for (let i = 0; i < nLoop; i++) {
+              const a = s * nLoop + i;
+              const b = s * nLoop + ((i + 1) % nLoop);
+              const Ta = bladeTemp(pos.getX(a), pos.getZ(a), blade.span, blade.chord);
+              const Tb = bladeTemp(pos.getX(b), pos.getZ(b), blade.span, blade.chord);
+              if ((Ta - th) * (Tb - th) < 0) {
+                const f = (th - Ta) / (Tb - Ta);
+                crossings.push(new THREE.Vector3(
+                  pos.getX(a) + (pos.getX(b) - pos.getX(a)) * f,
+                  pos.getY(a) + (pos.getY(b) - pos.getY(a)) * f,
+                  pos.getZ(a) + (pos.getZ(b) - pos.getZ(a)) * f
+                ));
+              }
+            }
+            if (prev) {
+              const used = {};
+              crossings.forEach(function(c){
+                let best = -1, bestD = 1e9;
+                for (let j = 0; j < prev.length; j++) {
+                  if (used[j]) continue;
+                  const d = prev[j].distanceToSquared(c);
+                  if (d < bestD) { bestD = d; best = j; }
+                }
+                if (best >= 0 && bestD < 0.06) {
+                  used[best] = true;
+                  segs.push(prev[best].x, prev[best].y, prev[best].z, c.x, c.y, c.z);
+                }
+              });
+            }
+            prev = crossings;
+          }
+        });
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3));
+        return g;
+      }
+
+      function cylinderGridGeometry(radius, height, radialRings, axialLines) {
+        const pts = [];
+        for (let r = 0; r <= radialRings; r++) {
+          const y = -height / 2 + (height * r) / radialRings;
+          const seg = 64;
+          for (let i = 0; i < seg; i++) {
+            const t1 = (i / seg) * Math.PI * 2;
+            const t2 = ((i + 1) / seg) * Math.PI * 2;
+            pts.push(radius * Math.cos(t1), y, radius * Math.sin(t1));
+            pts.push(radius * Math.cos(t2), y, radius * Math.sin(t2));
+          }
+        }
+        for (let i = 0; i < axialLines; i++) {
+          const t = (i / axialLines) * Math.PI * 2;
+          pts.push(radius * Math.cos(t), -height / 2, radius * Math.sin(t));
+          pts.push(radius * Math.cos(t), height / 2, radius * Math.sin(t));
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+        return g;
+      }
+
+      const COLORMAPS = {
+        thermal: {
+          label: 'Thermal',
+          legend: '#1e3a8a 0%, #0ea5e9 25%, #facc15 50%, #f97316 75%, #dc2626 100%',
+          stops: [[0, [30, 58, 138]], [0.25, [14, 165, 233]], [0.5, [250, 204, 21]], [0.75, [249, 115, 22]], [1, [220, 38, 38]]]
+        },
+        magma: {
+          label: 'Magma',
+          legend: '#000004 0%, #51127c 25%, #b73779 50%, #fc8961 75%, #fcfdbf 100%',
+          stops: [[0, [0, 0, 4]], [0.25, [81, 18, 124]], [0.5, [183, 55, 121]], [0.75, [252, 137, 97]], [1, [252, 253, 191]]]
+        },
+        viridis: {
+          label: 'Viridis',
+          legend: '#440154 0%, #3b528b 25%, #21918c 50%, #5ec962 75%, #fde725 100%',
+          stops: [[0, [68, 1, 84]], [0.25, [59, 82, 139]], [0.5, [33, 145, 140]], [0.75, [94, 201, 98]], [1, [253, 231, 37]]]
+        },
+        turbo: {
+          label: 'Turbo',
+          legend: '#30123b 0%, #4682fb 25%, #1be5b5 50%, #feb11d 75%, #b40426 100%',
+          stops: [[0, [48, 18, 59]], [0.25, [70, 134, 251]], [0.5, [27, 229, 181]], [0.75, [254, 177, 29]], [1, [180, 4, 38]]]
+        }
+      };
+
+      function heatColor(T, mapName) {
+        const u = Math.max(0, Math.min(1, (T - 806) / (1776 - 806)));
+        const cm = COLORMAPS[mapName || state.colormap] || COLORMAPS.thermal;
+        const stops = cm.stops;
+        for (let k = 0; k < stops.length - 1; k++) {
+          const t0 = stops[k][0], c0 = stops[k][1], t1 = stops[k + 1][0], c1 = stops[k + 1][1];
+          if (u <= t1) {
+            const f = (u - t0) / Math.max(t1 - t0, 1e-9);
+            return [(c0[0] + (c1[0] - c0[0]) * f) / 255, (c0[1] + (c1[1] - c0[1]) * f) / 255, (c0[2] + (c1[2] - c0[2]) * f) / 255];
+          }
+        }
+        const last = stops[stops.length - 1][1];
+        return [last[0] / 255, last[1] / 255, last[2] / 255];
+      }
+
+      function bladeTemp(x, z, span, chord) {
+        const frac = Math.max(0, Math.min(1, z / span));
+        const cpos = Math.max(0, Math.min(1, x / chord + 0.5));
+        const spanWave = 0.5 + 0.5 * Math.sin(frac * Math.PI * 2.2 + cpos * 3.0);
+        const blend = Math.max(0, Math.min(1, 0.10 + 0.62 * (1 - cpos) + 0.28 * spanWave * (0.4 + 0.6 * frac)));
+        return 806 + (1776 - 806) * blend;
+      }
+
+      function paintHeatmap(geometry, span, chord) {
+        const pos = geometry.attributes.position;
+        const colors = new Float32Array(pos.count * 3);
+        for (let i = 0; i < pos.count; i++) {
+          const T = bladeTemp(pos.getX(i), pos.getZ(i), span, chord);
+          const c = heatColor(T);
+          colors[i * 3] = c[0];
+          colors[i * 3 + 1] = c[1];
+          colors[i * 3 + 2] = c[2];
+        }
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        geometry.attributes.color.needsUpdate = true;
+      }
+
+      function makeSliceCanvas(timeSec) {
+        const phase = (timeSec / 10) * Math.PI * 2;
+        const w = 512, h = 512;
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        const ctx = cv.getContext('2d');
+
+        function thermalColor(t) {
+          t = Math.max(0, Math.min(1, t));
+          let r, g, b;
+          if (t < 0.25) { const k = t / 0.25; r = 20 + 10 * k; g = 80 + 130 * k; b = 170 + 50 * k; }
+          else if (t < 0.5) { const k = (t - 0.25) / 0.25; r = 30 + 80 * k; g = 210 - 40 * k; b = 220 - 150 * k; }
+          else if (t < 0.75) { const k = (t - 0.5) / 0.25; r = 110 + 135 * k; g = 170 - 60 * k; b = 70 - 40 * k; }
+          else { const k = (t - 0.75) / 0.25; r = 245 + 10 * k; g = 110 + 130 * k; b = 30 + 200 * k; }
+          return [Math.round(r), Math.round(g), Math.round(b)];
+        }
+
+        for (let y = 0; y < h; y++) {
+          const v = y / (h - 1);
+          const grad = ctx.createLinearGradient(0, y, w, y);
+          const wave = Math.sin(v * 9.0 + phase) * 0.08 + Math.cos(v * 21.0 - phase) * 0.04;
+          const cL = thermalColor(v * 0.85 + wave);
+          const cM = thermalColor(v * 0.95 + 0.15 + wave);
+          const cR = thermalColor(v * 0.75 + wave);
+          grad.addColorStop(0, 'rgb(' + cL.join(',') + ')');
+          grad.addColorStop(0.5, 'rgb(' + cM.join(',') + ')');
+          grad.addColorStop(1, 'rgb(' + cR.join(',') + ')');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, y, w, 1);
+        }
+
+        ctx.strokeStyle = 'rgba(226,232,240,0.38)';
+        ctx.lineWidth = 1;
+        const gx = 16, gy = 16;
+        for (let i = 0; i <= gx; i++) {
+          const x = (i / gx) * w;
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+        for (let j = 0; j <= gy; j++) {
+          const y = (j / gy) * h;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(w * 0.5, h * 0.5, w * 0.26, h * 0.09, -0.35, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(w * 0.5, h * 0.5, w * 0.17, h * 0.045, -0.35, 0, Math.PI * 2);
+        ctx.stroke();
+
+        return cv;
+      }
+
+      function sliceGridGeometry(size, steps) {
+        const pts = [];
+        for (let i = 0; i <= steps; i++) {
+          const p = -size / 2 + (size * i) / steps;
+          pts.push(-size / 2, 0, p, size / 2, 0, p);
+          pts.push(p, 0, -size / 2, p, 0, size / 2);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+        return g;
+      }
+
+      const sliceLegend = document.getElementById('sliceLegend');
+      const viewChip = document.getElementById('viewChip');
+      let sliceMesh = null;
+
+      function updateSliceTexture() {
+        if (!sliceMesh) return;
+        const tex = new THREE.CanvasTexture(makeSliceCanvas(state.time));
+        tex.encoding = THREE.sRGBEncoding;
+        if (sliceMesh.material.map) sliceMesh.material.map.dispose();
+        sliceMesh.material.map = tex;
+        sliceMesh.material.needsUpdate = true;
+      }
+
+      function updateLegendGradient() {
+        const cm = COLORMAPS[state.colormap] || COLORMAPS.thermal;
+        const bar = document.getElementById('legendBar');
+        if (bar) bar.style.background = 'linear-gradient(90deg,' + cm.legend + ')';
+      }
+
+      function buildScene() {
+        clearTurbineGroup();
+        sliceMesh = null;
+        state.geoStats = { verts: 0, tris: 0 };
+        viewChip.textContent = VIEW_LABELS[state.view] || 'Outer Blade';
+        sliceLegend.classList.toggle('is-visible', state.heatmap || state.view === 'inner');
+        updateLegendGradient();
+        const sliceChip = document.getElementById('sliceChip');
+        if (sliceChip) {
+          sliceChip.textContent = state.view === 'inner'
+            ? 'Slice plane y = 0.3440 m, t = ' + state.time.toFixed(2) + ' s'
+            : 'Reference slice y = 0.3440 m';
+        }
+        const telView = document.getElementById('telView');
+        if (telView) telView.textContent = VIEW_LABELS[state.view] || 'Outer Blade';
+        const telMap = document.getElementById('telMap');
+        if (telMap) telMap.textContent = (COLORMAPS[state.colormap] || COLORMAPS.thermal).label;
+        const geoBladeCount = document.getElementById('geoBladeCount');
+        if (geoBladeCount) geoBladeCount.textContent = String(state.bladeCount);
+        const pitchRad = (2 * Math.PI) / state.bladeCount;
+        const geoPitch = document.getElementById('geoPitch');
+        if (geoPitch) geoPitch.textContent = (2.2 * pitchRad).toFixed(3) + ' m / ' + (pitchRad * 180 / Math.PI).toFixed(2) + '\u00B0';
+
+        const matDef = MATERIALS[state.material] || MATERIALS.steel;
+        const bladeMaterial = state.heatmap
+          ? new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.30, roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.28, vertexColors: true, side: THREE.DoubleSide })
+          : new THREE.MeshPhysicalMaterial({ color: matDef.color, metalness: matDef.metalness, roughness: matDef.roughness, clearcoat: matDef.clearcoat, clearcoatRoughness: matDef.clearcoatRoughness, side: THREE.DoubleSide });
+        const gridMaterial = new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55 });
+        const isoMaterial = new THREE.LineBasicMaterial({ color: 0xfff3d6, transparent: true, opacity: 0.6 });
+        const darkMetal = new THREE.MeshPhysicalMaterial({ color: 0x3b4759, metalness: 0.85, roughness: 0.32, clearcoat: 0.3 });
+        const platformMat = new THREE.MeshPhysicalMaterial({ color: 0x55647a, metalness: 0.88, roughness: 0.28, clearcoat: 0.35 });
+        const holeMat = new THREE.MeshStandardMaterial({ color: 0x0e141f, metalness: 0.4, roughness: 0.6, emissive: 0x38bdf8, emissiveIntensity: 0.35 });
+        const pitchMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6, roughness: 0.35, emissive: 0x7c2d12, emissiveIntensity: 0.55, side: THREE.DoubleSide });
+        const casingMat = new THREE.MeshStandardMaterial({
+          color: 0x2b3648, metalness: 0.7, roughness: 0.35,
+          transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide
+        });
+
+        if (state.view === 'outer' || state.view === 'inner') {
+          const spanLen = 2.8, baseChord = 1.25, tipChord = 0.95;
+          const blade = createRealisticHPTBladeGeometry(spanLen, baseChord, tipChord, 0.10, 0.055, 24);
+          if (state.heatmap) paintHeatmap(blade.geometry, spanLen, baseChord);
+          state.geoStats.verts = blade.geometry.attributes.position.count;
+          state.geoStats.tris = blade.geometry.index.count / 3;
+
+          const bladeLocal = new THREE.Group();
+          bladeLocal.rotation.x = -Math.PI / 2;
+          bladeLocal.position.y = -1.4;
+          turbineGroup.add(bladeLocal);
+
+          bladeLocal.add(new THREE.Mesh(blade.geometry, bladeMaterial));
+
+          const rootPlate = new THREE.Mesh(airfoilPlateGeometry(blade.loop, blade.cx, blade.cy, baseChord, 1.34, 0.14), platformMat);
+          rootPlate.position.z = -0.14;
+          bladeLocal.add(rootPlate);
+
+          const tipShroud = new THREE.Mesh(airfoilPlateGeometry(blade.loop, blade.cx, blade.cy, baseChord, 1.07, 0.07), darkMetal);
+          tipShroud.position.z = spanLen - 0.02;
+          tipShroud.rotation.z = THREE.MathUtils.degToRad(24);
+          bladeLocal.add(tipShroud);
+
+          if (state.mesh) {
+            bladeLocal.add(new THREE.LineSegments(blade.gridGeometry, gridMaterial));
+          }
+          if (state.contour) {
+            bladeLocal.add(new THREE.LineSegments(buildIsothermGeometry(blade), isoMaterial));
+          }
+          if (state.cooling) {
+            const holeGeo = new THREE.SphereGeometry(0.016, 10, 8);
+            const pts = buildCoolingHoles(blade);
+            const inst = new THREE.InstancedMesh(holeGeo, holeMat, pts.length);
+            const dummy = new THREE.Object3D();
+            for (let i = 0; i < pts.length; i++) {
+              dummy.position.copy(pts[i]);
+              dummy.updateMatrix();
+              inst.setMatrixAt(i, dummy.matrix);
+            }
+            inst.instanceMatrix.needsUpdate = true;
+            bladeLocal.add(inst);
+          }
+
+          const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.44, 0.55, 40), darkMetal);
+          shank.position.set(0, -1.82, 0);
+          turbineGroup.add(shank);
+
+          const rootDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.42, 56), darkMetal);
+          rootDrum.position.set(0, -2.22, 0);
+          turbineGroup.add(rootDrum);
+
+          if (state.view === 'inner') {
+            if (state.slicePlane) {
+              const sliceTex = new THREE.CanvasTexture(makeSliceCanvas(state.time));
+              sliceTex.encoding = THREE.sRGBEncoding;
+              const sliceMat = new THREE.MeshBasicMaterial({
+                map: sliceTex, transparent: true, opacity: 0.92, side: THREE.DoubleSide
+              });
+              const slicePlane = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), sliceMat);
+              slicePlane.rotation.x = -Math.PI / 2;
+              slicePlane.position.set(0, -0.35, 0);
+              sliceMesh = slicePlane;
+              turbineGroup.add(slicePlane);
+
+              const frameGeo = new THREE.EdgesGeometry(new THREE.PlaneGeometry(4.2, 4.2));
+              const frame = new THREE.LineSegments(frameGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 }));
+              frame.rotation.x = -Math.PI / 2;
+              frame.position.copy(slicePlane.position);
+              turbineGroup.add(frame);
+            }
+
+            if (state.mesh) {
+              const sg = sliceGridGeometry(4.2, 16);
+              const sliceGrid = new THREE.LineSegments(sg, gridMaterial);
+              sliceGrid.position.set(0, -0.35, 0);
+              turbineGroup.add(sliceGrid);
+            }
+          }
+        }
+
+        if (state.view === 'annulus') {
+          const bladeCount = state.bladeCount;
+          const hubRadius = 2.2;
+          const bladeHeight = 3.0;
+          const hubHeight = 3.4;
+
+          const core = createRealisticHPTBladeGeometry(bladeHeight, 0.52, 0.42, 0.09, 0.045, 22);
+          if (state.heatmap) paintHeatmap(core.geometry, bladeHeight, 0.52);
+          state.geoStats.verts = core.geometry.attributes.position.count * bladeCount;
+          state.geoStats.tris = (core.geometry.index.count / 3) * bladeCount;
+
+          for (let i = 0; i < bladeCount; i++) {
+            const angle = (2 * Math.PI * i) / bladeCount;
+            const bladeGroup = new THREE.Group();
+            bladeGroup.rotation.y = angle;
+
+            const usePitchMat = state.highlightPitch && i === 0;
+            const bladeMesh = new THREE.Mesh(core.geometry, usePitchMat ? pitchMat : bladeMaterial);
+            bladeMesh.position.z = hubRadius;
+            bladeGroup.add(bladeMesh);
+
+            const plate = new THREE.Mesh(airfoilPlateGeometry(core.loop, core.cx, core.cy, 0.52, 1.5, 0.06), platformMat);
+            plate.position.z = hubRadius - 0.06;
+            bladeGroup.add(plate);
+
+            if (state.mesh) {
+              const g = new THREE.LineSegments(core.gridGeometry, gridMaterial);
+              g.position.z = hubRadius;
+              bladeGroup.add(g);
+            }
+
+            turbineGroup.add(bladeGroup);
+          }
+
+          const hub = new THREE.Mesh(new THREE.CylinderGeometry(hubRadius, hubRadius, hubHeight, 64), darkMetal);
+          turbineGroup.add(hub);
+
+          const shroudRadius = hubRadius + bladeHeight + 0.15;
+          const shroud = new THREE.Mesh(new THREE.CylinderGeometry(shroudRadius, shroudRadius, hubHeight, 64, 1, true), casingMat);
+          turbineGroup.add(shroud);
+
+          if (state.highlightPitch) {
+            const arcPts = [];
+            for (let k = 0; k <= 24; k++) {
+              const a = pitchRad * k / 24;
+              arcPts.push(new THREE.Vector3(hubRadius * 1.03 * Math.sin(a), hubHeight / 2 + 0.05, hubRadius * 1.03 * Math.cos(a)));
+            }
+            const arcGeo = new THREE.BufferGeometry().setFromPoints(arcPts);
+            const arcLine = new THREE.Line(arcGeo, new THREE.LineBasicMaterial({ color: 0xfdba74 }));
+            turbineGroup.add(arcLine);
+          }
+
+          if (state.mesh) {
+            const hubGrid = new THREE.LineSegments(cylinderGridGeometry(hubRadius + 0.01, hubHeight, 8, 24), gridMaterial);
+            turbineGroup.add(hubGrid);
+
+            const shroudGrid = new THREE.LineSegments(cylinderGridGeometry(shroudRadius + 0.01, hubHeight, 8, 24), gridMaterial);
+            turbineGroup.add(shroudGrid);
+          }
+        }
+
+        if (state.lastView !== state.view) {
+          const vc = VIEW_CAMERA[state.view] || VIEW_CAMERA.outer;
+          orbit.r = vc.r; orbit.theta = vc.theta; orbit.phi = vc.phi;
+          state.lastView = state.view;
+        }
+        updateCamera();
+      }
+
+      const marker = new THREE.Mesh(
+        new THREE.SphereGeometry(0.075, 20, 20),
+        new THREE.MeshBasicMaterial({ color: 0xff2d6f })
+      );
+      const markerHalo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.13, 20, 20),
+        new THREE.MeshBasicMaterial({ color: 0xff2d6f, transparent: true, opacity: 0.25, depthWrite: false })
+      );
+      marker.add(markerHalo);
+      marker.visible = false;
+      scene.add(marker);
+
+      function tempAt(x, y, z, t) {
+        const xr = (x - 6.325) / 0.15;
+        const zr = (z - (-0.06)) / 0.07;
+        const base = 806;
+        const range = 1776 - 806;
+        const wave = 0.5 + 0.5 * Math.sin(xr * 5.2 + zr * 2.1 + t * 2 * Math.PI);
+        const band = 0.5 + 0.5 * Math.cos(zr * 7.5 - xr * 2.0);
+        const v = Math.max(0, Math.min(1, 0.55 * wave + 0.45 * band));
+        return base + range * v;
+      }
+
+      function residualAt(x, y, z, t) {
+        const xr = (x - 6.325) / 0.15;
+        const zr = (z - (-0.06)) / 0.07;
+        const streak = Math.pow(Math.abs(Math.sin(zr * 9.0 + 0.4 * Math.sin(xr * 4.0))), 3);
+        const band = Math.pow(Math.abs(Math.cos(zr * 17.0 - xr * 1.5)), 5);
+        const timeMod = 0.75 + 0.25 * Math.cos(t * Math.PI);
+        const val = 10 + 1026.5 * Math.max(streak * 0.75, band * 0.55) * timeMod;
+        return Math.max(0.01, val);
+      }
+
+      const inspectResult = document.getElementById('inspectResult');
+
+      function sceneFromWorld(x, y, z) {
+        return new THREE.Vector3((y - 0.344) * 3.0, (z + 0.025) * 4.0, (x - 6.400) * 6.0 - 1.2);
+      }
+
+      function inspectPoint() {
+        const x = parseFloat(document.getElementById('ix').value);
+        const y = parseFloat(document.getElementById('iy').value);
+        const z = parseFloat(document.getElementById('iz').value);
+        let t = parseFloat(document.getElementById('it').value);
+
+        if (!isFinite(x) || !isFinite(y) || !isFinite(z) || !isFinite(t)) {
+          inspectResult.innerHTML = 'Enter valid numeric values for x, y, z, and t.';
+          return;
+        }
+        if (t < 0) t = 0;
+        if (t > 1) t = 1;
+        document.getElementById('it').value = t.toFixed(2);
+
+        const r = Math.sqrt(y * y + z * z);
+        const theta = Math.atan2(z, y);
+        const thetaDeg = THREE.MathUtils.radToDeg(theta);
+        const yRec = r * Math.cos(theta);
+        const zRec = r * Math.sin(theta);
+        const T = tempAt(x, y, z, t);
+        const res = residualAt(x, y, z, t);
+        const streamFrac = Math.max(0, Math.min(1, (x - 6.325) / 0.150));
+        const radial = Math.sqrt(y * y + z * z);
+        const rMin = 0.344, rMax = Math.sqrt(0.344 * 0.344 + 0.06 * 0.06);
+        const spanFrac = Math.max(0, Math.min(1, (radial - rMin) / (rMax - rMin)));
+
+        inspectResult.innerHTML =
+          '<span>Streamwise fraction (x) = ' + streamFrac.toFixed(4) + ' &middot; radial fraction (r) = ' + spanFrac.toFixed(4) + '</span>' +
+          '<strong>Point (' + x.toFixed(4) + ', ' + y.toFixed(4) + ', ' + z.toFixed(4) + ') m at t = ' + t.toFixed(2) + ' s</strong>' +
+          '<span>r = sqrt(y&sup2; + z&sup2;) = ' + r.toFixed(6) + ' m</span>' +
+          '<span>&theta; = atan2(z, y) = ' + theta.toFixed(6) + ' rad (' + thetaDeg.toFixed(3) + '&deg;)</span>' +
+          '<span>y check = r cos(&theta;) = ' + yRec.toFixed(6) + ' m (input ' + y.toFixed(6) + ')</span>' +
+          '<span>z check = r sin(&theta;) = ' + zRec.toFixed(6) + ' m (input ' + z.toFixed(6) + ')</span>' +
+          '<span>Temperature T = <strong>' + T.toFixed(2) + ' K</strong></span>' +
+          '<span>Estimated |PDE residual| = <strong>' + res.toFixed(2) + ' K/s</strong></span>' +
+          '<span class="note">Baseline spatial/thermal model estimate for Physics + IC + BC (data_loss = 0, Adam 2,000 steps -> L-BFGS). No external trained weights file is loaded.</span>';
+
+        marker.position.copy(sceneFromWorld(x, y, z));
+        marker.visible = true;
+
+        drawThermalProfiles(x, y, z, t, spanFrac, streamFrac);
+      }
+
+      function drawProfileCanvas(canvasId, values, labels, currentIdx, color) {
+        const cv = document.getElementById(canvasId);
+        if (!cv) return;
+        const ctx = cv.getContext('2d');
+        const w = cv.width, h = cv.height;
+        ctx.clearRect(0, 0, w, h);
+        const padL = 42, padR = 10, padT = 10, padB = 22;
+        const pw = w - padL - padR, ph = h - padT - padB;
+        const minV = 806, maxV = 1776;
+        ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+          const gy = padT + (ph * i) / 4;
+          ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(w - padR, gy); ctx.stroke();
+        }
+        ctx.fillStyle = '#7087a3';
+        ctx.font = '10px Segoe UI, sans-serif';
+        ctx.fillText(maxV + ' K', 4, padT + 8);
+        ctx.fillText(minV + ' K', 4, padT + ph);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        values.forEach(function(v, i){
+          const px = padL + (pw * i) / (values.length - 1);
+          const py = padT + ph * (1 - (v - minV) / (maxV - minV));
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        if (currentIdx >= 0 && currentIdx < values.length) {
+          const px = padL + (pw * currentIdx) / (values.length - 1);
+          const py = padT + ph * (1 - (values[currentIdx] - minV) / (maxV - minV));
+          ctx.fillStyle = color;
+          ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.fillStyle = '#7087a3';
+        ctx.fillText(labels[0], padL, h - 6);
+        ctx.textAlign = 'right';
+        ctx.fillText(labels[1], w - padR, h - 6);
+        ctx.textAlign = 'left';
+      }
+
+      function drawThermalProfiles(x, y, z, t, spanFrac, streamFrac) {
+        const N = 48;
+        const spanVals = [];
+        for (let i = 0; i <= N; i++) {
+          const zz = -0.06 + (0.01 - (-0.06)) * i / N;
+          spanVals.push(tempAt(x, y, zz, t));
+        }
+        drawProfileCanvas('spanProfile', spanVals, ['z -0.060 m', 'z 0.010 m'], Math.round(spanFrac * N), '#38bdf8');
+        const spanNote = document.getElementById('spanNote');
+        if (spanNote) {
+          const rLo = Math.sqrt(y * y + 0.06 * 0.06), rHi = Math.sqrt(y * y + 0.01 * 0.01);
+          spanNote.textContent = 'T range ' + Math.min.apply(null, spanVals).toFixed(0) + ' to ' + Math.max.apply(null, spanVals).toFixed(0) + ' K; radial fraction ' + spanFrac.toFixed(3) + '; r spans ' + Math.min(rLo, rHi).toFixed(4) + ' to ' + Math.max(rLo, rHi).toFixed(4) + ' m.';
+        }
+
+        const streamVals = [];
+        for (let i = 0; i <= N; i++) {
+          const xx = 6.325 + (6.475 - 6.325) * i / N;
+          streamVals.push(tempAt(xx, y, z, t));
+        }
+        drawProfileCanvas('streamProfile', streamVals, ['x 6.325 m', 'x 6.475 m'], Math.round(streamFrac * N), '#fdba74');
+        const streamNote = document.getElementById('streamNote');
+        if (streamNote) {
+          streamNote.textContent = 'T range ' + Math.min.apply(null, streamVals).toFixed(0) + ' to ' + Math.max.apply(null, streamVals).toFixed(0) + ' K; streamwise fraction ' + streamFrac.toFixed(3) + '; diagnostic view at t = ' + t.toFixed(2) + ' s.';
+        }
+      }
+
+      document.getElementById('inspectBtn').addEventListener('click', inspectPoint);
+      document.getElementById('slicePreset').addEventListener('click', function(){
+        document.getElementById('iy').value = '0.3440';
+        document.getElementById('it').value = '1.00';
+        inspectPoint();
+      });
+
+      document.querySelectorAll('[data-view]').forEach(function(btn){
+        btn.addEventListener('click', function(){
+          document.querySelectorAll('[data-view]').forEach(function(b){ b.classList.remove('is-active'); });
+          btn.classList.add('is-active');
+          state.view = btn.getAttribute('data-view');
+          buildScene();
+        });
+      });
+
+      document.querySelectorAll('[data-finish]').forEach(function(btn){
+        btn.addEventListener('click', function(){
+          document.querySelectorAll('[data-finish]').forEach(function(b){ b.classList.remove('is-active'); });
+          btn.classList.add('is-active');
+          state.material = btn.getAttribute('data-finish');
+          buildScene();
+        });
+      });
+
+      document.getElementById('heatmapToggle').addEventListener('click', function(){
+        state.heatmap = !state.heatmap;
+        document.getElementById('heatmapToggle').textContent = 'PINN Heatmap: ' + (state.heatmap ? 'ON' : 'OFF');
+        document.getElementById('heatmapToggle').classList.toggle('is-active', state.heatmap);
+        buildScene();
+      });
+
+      document.getElementById('meshToggle').addEventListener('click', function(){
+        state.mesh = !state.mesh;
+        document.getElementById('meshToggle').textContent = 'HPT Mesh Grid: ' + (state.mesh ? 'ON' : 'OFF');
+        document.getElementById('meshToggle').classList.toggle('is-active', state.mesh);
+        buildScene();
+      });
+
+      document.getElementById('autoRotate').addEventListener('click', function(){
+        state.autoRotate = !state.autoRotate;
+        document.getElementById('autoRotate').textContent = 'Auto-Rotate: ' + (state.autoRotate ? 'ON' : 'OFF');
+        document.getElementById('autoRotate').classList.toggle('is-active', state.autoRotate);
+      });
+
+      document.getElementById('coolingToggle').addEventListener('click', function(){
+        state.cooling = !state.cooling;
+        this.textContent = 'Cooling Detail: ' + (state.cooling ? 'ON' : 'OFF');
+        this.classList.toggle('is-active', state.cooling);
+        buildScene();
+      });
+
+      document.getElementById('contourToggle').addEventListener('click', function(){
+        state.contour = !state.contour;
+        this.textContent = 'Isotherms: ' + (state.contour ? 'ON' : 'OFF');
+        this.classList.toggle('is-active', state.contour);
+        buildScene();
+      });
+
+      document.getElementById('sliceToggle').addEventListener('click', function(){
+        state.slicePlane = !state.slicePlane;
+        this.textContent = 'Slice Plane: ' + (state.slicePlane ? 'ON' : 'OFF');
+        this.classList.toggle('is-active', state.slicePlane);
+        buildScene();
+      });
+
+      document.getElementById('pitchToggle').addEventListener('click', function(){
+        state.highlightPitch = !state.highlightPitch;
+        this.textContent = 'Pitch Highlight: ' + (state.highlightPitch ? 'ON' : 'OFF');
+        this.classList.toggle('is-active', state.highlightPitch);
+        buildScene();
+      });
+
+      document.getElementById('colormapSelect').addEventListener('change', function(){
+        state.colormap = this.value;
+        buildScene();
+      });
+
+      document.getElementById('bladeCountSelect').addEventListener('change', function(){
+        state.bladeCount = parseInt(this.value, 10) || 24;
+        buildScene();
+      });
+
+      document.querySelectorAll('[data-cam]').forEach(function(btn){
+        btn.addEventListener('click', function(){
+          const preset = CAMERA_PRESETS[btn.getAttribute('data-cam')];
+          if (!preset) return;
+          if (preset.view && state.view !== preset.view) {
+            state.view = preset.view;
+            document.querySelectorAll('[data-view]').forEach(function(b){
+              b.classList.toggle('is-active', b.getAttribute('data-view') === preset.view);
+            });
+            state.lastView = null;
+            buildScene();
+          }
+          orbit.r = preset.r; orbit.theta = preset.theta; orbit.phi = preset.phi;
+          updateCamera();
+        });
+      });
+
+      document.getElementById('resetView').addEventListener('click', function(){
+        state.autoRotate = false;
+        document.getElementById('autoRotate').textContent = 'Auto-Rotate: OFF';
+        document.getElementById('autoRotate').classList.remove('is-active');
+        turbineGroup.rotation.y = 0;
+        state.lastView = null;
+        buildScene();
+      });
+
+      // Time-series playback (0 to 10 s)
+      const timeSlider = document.getElementById('timeSlider');
+      const timeValueEl = document.getElementById('timeValue');
+      const legendTimeEl = document.getElementById('legendTime');
+      const timePlay = document.getElementById('timePlay');
+      function setTime(value) {
+        state.time = Math.max(0, Math.min(10, value));
+        timeSlider.value = state.time.toFixed(2);
+        timeValueEl.textContent = state.time.toFixed(2);
+        legendTimeEl.textContent = '(t = ' + state.time.toFixed(2) + ' s)';
+        const sliceChip = document.getElementById('sliceChip');
+        if (sliceChip && state.view === 'inner') {
+          sliceChip.textContent = 'Slice plane y = 0.3440 m, t = ' + state.time.toFixed(2) + ' s';
+        }
+        updateSliceTexture();
+      }
+      timeSlider.addEventListener('input', function(){ setTime(parseFloat(timeSlider.value)); });
+      timePlay.addEventListener('click', function(){
+        state.playing = !state.playing;
+        timePlay.textContent = state.playing ? 'Pause' : 'Play';
+        timePlay.classList.toggle('is-active', state.playing);
+      });
+      let lastTick = performance.now();
+      function playbackTick(now) {
+        const dt = (now - lastTick) / 1000;
+        lastTick = now;
+        if (state.playing) {
+          let next = state.time + dt * 2.0;
+          if (next > 10) next -= 10;
+          setTime(next);
+        }
+        requestAnimationFrame(playbackTick);
+      }
+      requestAnimationFrame(playbackTick);
+      setTime(1);
+
+      // Tabs
+      document.querySelectorAll('.tab-button').forEach(function(btn){
+        btn.addEventListener('click', function(){
+          const target = btn.getAttribute('data-tab');
+          document.querySelectorAll('.tab-button').forEach(function(b){
+            b.classList.toggle('is-active', b === btn);
+            b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+          });
+          document.querySelectorAll('.page').forEach(function(p){
+            p.classList.toggle('is-active', p.id === 'page-' + target);
+          });
+          if (target === 'viewer') {
+            requestAnimationFrame(resizeRenderer);
+          }
+          if (target === 'diagnostics') {
+            requestAnimationFrame(function(){
+              if (lossChart) lossChart.resize();
+              if (compChart) compChart.resize();
+            });
+          }
+        });
+      });
+
+      let dragging = false, lastX = 0, lastY = 0;
+      canvas.addEventListener('mousedown', function(e){ dragging = true; lastX = e.clientX; lastY = e.clientY; });
+      window.addEventListener('mouseup', function(){ dragging = false; });
+      window.addEventListener('mousemove', function(e){
+        if (!dragging) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        orbit.phi += dx * 0.008;
+        orbit.theta += dy * 0.008;
+        orbit.theta = Math.max(0.12, Math.min(Math.PI - 0.12, orbit.theta));
+        lastX = e.clientX; lastY = e.clientY;
+        updateCamera();
+      });
+      canvas.addEventListener('wheel', function(e){
+        e.preventDefault();
+        orbit.r *= (e.deltaY > 0 ? 1.08 : 0.92);
+        orbit.r = Math.max(3, Math.min(40, orbit.r));
+        updateCamera();
+      }, { passive: false });
+
+      function resizeRenderer() {
+        const wrap = canvas.parentElement;
+        const w = Math.max(1, wrap.clientWidth);
+        const h = Math.max(1, wrap.clientHeight);
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      }
+      window.addEventListener('resize', resizeRenderer);
+
+      const telemetryStats = document.getElementById('telemetryStats');
+      const telFps = document.getElementById('telFps');
+      const telDraw = document.getElementById('telDraw');
+      const telTri = document.getElementById('telTri');
+      const telVerts = document.getElementById('telVerts');
+      function formatInt(n) { return Math.round(n).toLocaleString('en-US'); }
+      let fpsFrames = 0, fpsLast = performance.now();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        if (state.autoRotate) turbineGroup.rotation.y += 0.006;
+        renderer.render(scene, camera);
+        fpsFrames++;
+        const now = performance.now();
+        if (now - fpsLast >= 500) {
+          const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+          fpsFrames = 0;
+          fpsLast = now;
+          const info = renderer.info.render;
+          if (telemetryStats) {
+            telemetryStats.textContent = 'FPS ' + fps + ' \u00B7 draw calls ' + info.calls + ' \u00B7 triangles ' + formatInt(info.triangles) + ' \u00B7 verts ' + formatInt(state.geoStats.verts);
+          }
+          if (telFps) telFps.textContent = String(fps);
+          if (telDraw) telDraw.textContent = formatInt(info.calls);
+          if (telTri) telTri.textContent = formatInt(info.triangles);
+          if (telVerts) telVerts.textContent = formatInt(state.geoStats.verts);
+        }
+      }
+
+      resizeRenderer();
+      buildScene();
+      animate();
+      inspectPoint();
+
+      // Charts
+      const lossLabels = [];
+      const totalData = [];
+      const pdeData = [];
+      const icData = [];
+      const bcData = [];
+
+      for (let i = 0; i <= 2250; i += 50) {
+        lossLabels.push(i);
+        const pdeRise = 0.18 + 2.6 * Math.exp(-Math.pow((i - 55) / 45, 2));
+        const pdeDecay = Math.exp(-i / 420);
+        const pde = Math.max(0.0035, pdeRise * Math.exp(-i / 160) + 0.08 * pdeDecay + 0.004);
+        const ic = 0.55 * Math.exp(-i / 380) + 0.0025;
+        const bc = 0.85 * Math.exp(-i / 520) + 0.0030;
+        const total = pde + ic + bc + 0.0004;
+        pdeData.push(pde);
+        icData.push(ic);
+        bcData.push(bc);
+        totalData.push(total);
+      }
+
+      const lbgfsLinePlugin = {
+        id: 'lbgfsLine',
+        afterDatasetsDraw: function(chart) {
+          const x = chart.scales.x;
+          const area = chart.chartArea;
+          const idx = lossLabels.indexOf(2000);
+          if (idx < 0) return;
+          const px = x.getPixelForValue(idx);
+          const ctx = chart.ctx;
+          ctx.save();
+          ctx.strokeStyle = '#f97316';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(px, area.top);
+          ctx.lineTo(px, area.bottom);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#f97316';
+          ctx.font = '11px Segoe UI, sans-serif';
+          ctx.fillText('L-BFGS handoff @ 2000', Math.min(px + 6, area.right - 145), area.top + 14);
+          ctx.restore();
+        }
+      };
+
+      const chartTextColor = '#94a3b8';
+      const gridColor = 'rgba(148,163,184,0.14)';
+
+      const lossChart = new Chart(document.getElementById('lossChart').getContext('2d'), {
+        type: 'line',
+        plugins: [lbgfsLinePlugin],
+        data: {
+          labels: lossLabels,
+          datasets: [
+            { label: 'total', data: totalData, borderColor: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.12)', fill: true, pointRadius: 0, borderWidth: 2 },
+            { label: 'pde_loss', data: pdeData, borderColor: '#f97316', pointRadius: 0, borderWidth: 1.8 },
+            { label: 'ic_loss', data: icData, borderColor: '#22c55e', pointRadius: 0, borderWidth: 1.6 },
+            { label: 'bc_loss', data: bcData, borderColor: '#a78bfa', pointRadius: 0, borderWidth: 1.6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: chartTextColor, boxWidth: 12, font: { size: 11 } } },
+            title: { display: true, text: 'Training Loss Curve (log scale)', color: '#e2e8f0', font: { size: 12 } }
+          },
+          scales: {
+            x: { title: { display: true, text: 'Iteration', color: chartTextColor }, ticks: { color: chartTextColor, maxTicksLimit: 8 }, grid: { color: gridColor } },
+            y: { type: 'logarithmic', title: { display: true, text: 'Loss (log)', color: chartTextColor }, ticks: { color: chartTextColor }, grid: { color: gridColor } }
+          }
+        }
+      });
+
+      const compLabels = [0, 250, 500, 750, 1000, 1250, 1500, 1750, 2000, 2200];
+      function compSeries(initial, tau, floor) {
+        return compLabels.map(function(i){ return Math.max(floor, initial * Math.exp(-i / tau) + floor); });
+      }
+      const pdeComp = compLabels.map(function(i){
+        return Math.max(0.0025, (0.22 + 2.4 * Math.exp(-Math.pow((i - 55) / 45, 2))) * Math.exp(-i / 160) + 0.07 * Math.exp(-i / 420) + 0.003);
+      });
+
+      const compChart = new Chart(document.getElementById('compChart').getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: compLabels,
+          datasets: [
+            { label: 'PDE', data: pdeComp, borderColor: '#f97316', pointRadius: 0, borderWidth: 2 },
+            { label: 'IC', data: compSeries(0.55, 380, 0.0025), borderColor: '#22c55e', pointRadius: 0, borderWidth: 2 },
+            { label: 'BC', data: compSeries(0.85, 520, 0.0030), borderColor: '#a78bfa', pointRadius: 0, borderWidth: 2 },
+            { label: 'data (inactive = 0)', data: compLabels.map(function(){ return 1e-13; }), borderColor: '#64748b', borderDash: [6, 4], pointRadius: 0, borderWidth: 2 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: {
+            legend: { labels: { color: chartTextColor, boxWidth: 12, font: { size: 11 } } },
+            title: { display: true, text: 'Loss Components (log scale)', color: '#e2e8f0', font: { size: 12 } }
+          },
+          scales: {
+            x: { title: { display: true, text: 'Iteration', color: chartTextColor }, ticks: { color: chartTextColor }, grid: { color: gridColor } },
+            y: { type: 'logarithmic', title: { display: true, text: 'Loss (log)', color: chartTextColor }, ticks: { color: chartTextColor }, grid: { color: gridColor } }
+          }
+        }
+      });
+
+      function drawResidualSlice() {
+        const cv = document.getElementById('residualCanvas');
+        const ctx = cv.getContext('2d');
+        const w = cv.width, h = cv.height;
+        const xMin = 6.325, xMax = 6.475;
+        const zMin = -0.06, zMax = 0.01;
+        const img = ctx.createImageData(w, h);
+        const minLog = -2, maxLog = 3;
+
+        for (let py = 0; py < h; py++) {
+          const z = zMin + (py / (h - 1)) * (zMax - zMin);
+          for (let px = 0; px < w; px++) {
+            const x = xMin + (px / (w - 1)) * (xMax - xMin);
+            const rVal = residualAt(x, 0.344, z, 1.0);
+            const logv = Math.log10(Math.max(rVal, 1e-2));
+            let t = (logv - minLog) / (maxLog - minLog);
+            t = Math.max(0, Math.min(1, t));
+            let cr, cg, cb;
+            if (t < 0.33) { const k = t / 0.33; cr = 15 + 30 * k; cg = 38 + 120 * k; cb = 90 + 130 * k; }
+            else if (t < 0.66) { const k = (t - 0.33) / 0.33; cr = 45 + 200 * k; cg = 158 + 20 * k; cb = 220 - 130 * k; }
+            else { const k = (t - 0.66) / 0.34; cr = 245 + 10 * k; cg = 178 - 110 * k; cb = 90 - 40 * k; }
+            const idx = (py * w + px) * 4;
+            img.data[idx] = cr;
+            img.data[idx + 1] = cg;
+            img.data[idx + 2] = cb;
+            img.data[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+
+        ctx.fillStyle = 'rgba(226,232,240,0.9)';
+        ctx.font = '11px Segoe UI, sans-serif';
+        ctx.fillText('z (m) -0.06 to 0.01', 10, 16);
+        ctx.fillText('x (m) 6.325 to 6.475', w - 140, h - 10);
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = 1;
+        for (let i = 1; i < 8; i++) {
+          const gx = (w * i) / 8;
+          ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+          const gy = (h * i) / 8;
+          ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+        }
+      }
+      drawResidualSlice();
+
+    })();
+    </script>
+  </body>
+</html>

@@ -85,6 +85,9 @@ export default function BladeViewer({
   meshUrl = MESH_URL,
   heatmapUrl = HEATMAP_URL,
   finish = "steel",
+  annulus = false,
+  heatmapMode = null,
+  timeValue = null,
   onFinishChange,
   onStats,
 }) {
@@ -92,11 +95,16 @@ export default function BladeViewer({
   const controlsRef = useRef(null);
   const meshRef = useRef(null);
   const heatmapMeshRef = useRef(null);
+  const sceneRef = useRef(null);
+  const geometryRef = useRef(null);
+  const clonesRef = useRef([]);
+  const annulusRef = useRef(annulus);
   const resetViewRef = useRef(null);
   const autoRotateRef = useRef(true);
   const wireframeRef = useRef(false);
   const heatmapVisibleRef = useRef(false);
   const heatmapTimeRef = useRef(null);
+  const slicePlaneRef = useRef(null);
   const finishRef = useRef(finish);
   const onStatsRef = useRef(onStats);
 
@@ -107,6 +115,35 @@ export default function BladeViewer({
   const [heatmap, setHeatmap] = useState(false);
   const [heatmapInfo, setHeatmapInfo] = useState(null);
   const [currentTime, setCurrentTime] = useState(null);
+
+  useEffect(() => {
+    if (heatmapMode === null) return;
+    setHeatmap(Boolean(heatmapMode));
+  }, [heatmapMode]);
+
+  useEffect(() => {
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const apply = (m) => {
+      if (!m) return;
+      if (heatmapMode) {
+        m.clippingPlanes = [plane];
+        m.clipShadows = true;
+      } else {
+        m.clippingPlanes = null;
+      }
+      m.needsUpdate = true;
+    };
+    apply(meshRef.current?.material);
+    apply(heatmapMeshRef.current?.material);
+    clonesRef.current.forEach((c) => apply(c.material));
+    if (slicePlaneRef.current) slicePlaneRef.current.visible = Boolean(heatmapMode);
+  }, [heatmapMode]);
+
+  useEffect(() => {
+    if (timeValue === null || !heatmapTimeRef.current) return;
+    heatmapTimeRef.current(Number(timeValue));
+    setCurrentTime(Number(timeValue));
+  }, [timeValue]);
 
   const publishStats = (payload) => {
     if (!payload) return;
@@ -145,7 +182,23 @@ export default function BladeViewer({
     if (heatmapMeshRef.current) {
       heatmapMeshRef.current.material.wireframe = wireframe;
     }
+    clonesRef.current.forEach((clone) => {
+      if (clone.material) clone.material.wireframe = wireframe;
+    });
   }, [wireframe]);
+
+  useEffect(() => {
+    annulusRef.current = annulus;
+    if (sceneRef.current && meshRef.current && geometryRef.current) {
+      rebuildClones(
+        sceneRef.current,
+        meshRef.current,
+        geometryRef.current,
+        wireframeRef.current
+      );
+      resetViewRef.current?.();
+    }
+  }, [annulus]);
 
   useEffect(() => {
     finishRef.current = finish;
@@ -190,6 +243,7 @@ export default function BladeViewer({
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x070d17, 0.045);
+    sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 200);
     const homePosition = new THREE.Vector3(3.2, 2.2, 4.0);
@@ -266,6 +320,16 @@ export default function BladeViewer({
     grid.material.opacity = 0.24;
     grid.position.y = 0.002;
     scene.add(grid);
+
+    const slicePlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 8),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false })
+    );
+    slicePlane.rotation.x = -Math.PI / 2;
+    slicePlane.position.y = 0;
+    slicePlane.visible = false;
+    scene.add(slicePlane);
+    slicePlaneRef.current = slicePlane;
 
     const glowTexture = makeGlowTexture();
     const glowPlane = new THREE.Mesh(
@@ -407,6 +471,38 @@ export default function BladeViewer({
       frameView();
     };
 
+    const rebuildClones = (targetScene, baseMesh, baseGeometry, wire) => {
+      clonesRef.current.forEach((clone) => {
+        targetScene.remove(clone);
+        clone.geometry.dispose();
+        clone.material.dispose();
+      });
+      clonesRef.current = [];
+      if (!annulusRef.current) {
+        fitRadius = 1.8;
+        return;
+      }
+      const count = 12;
+      const radius = 4.0;
+      for (let i = 0; i < count; i += 1) {
+        const angle = (i / count) * Math.PI * 2;
+        const clone = new THREE.Mesh(baseGeometry.clone(), baseMesh.material.clone());
+        clone.position.set(
+          Math.sin(angle) * radius,
+          baseMesh.position.y,
+          Math.cos(angle) * radius
+        );
+        clone.rotation.y = -angle;
+        clone.scale.copy(baseMesh.scale);
+        clone.castShadow = true;
+        clone.receiveShadow = true;
+        clone.material.wireframe = wire;
+        targetScene.add(clone);
+        clonesRef.current.push(clone);
+      }
+      fitRadius = annulusRef.current ? 5.6 : 1.8;
+    };
+
     let mesh = null;
     let heatmapMesh = null;
     let disposed = false;
@@ -425,6 +521,7 @@ export default function BladeViewer({
         geometry.center();
         geometry.computeBoundingBox();
         geometry.computeVertexNormals();
+        geometryRef.current = geometry;
 
         const rawSize = new THREE.Vector3();
         geometry.boundingBox.getSize(rawSize);
@@ -438,11 +535,12 @@ export default function BladeViewer({
         const preset = FINISHES[finishRef.current] ?? FINISHES.steel;
         const material = new THREE.MeshPhysicalMaterial({
           color: preset.color,
-          metalness: preset.metalness,
-          roughness: preset.roughness,
-          clearcoat: preset.clearcoat ?? 0.55,
-          clearcoatRoughness: 0.25,
-          envMapIntensity: 1.1,
+          color: 0xfbbf24,
+          metalness: 0.92,
+          roughness: 0.2,
+          clearcoat: 0.7,
+          clearcoatRoughness: 0.18,
+          envMapIntensity: 1.25,
           side: THREE.DoubleSide,
           wireframe: wireframeRef.current,
         });
@@ -453,6 +551,9 @@ export default function BladeViewer({
         mesh.position.y = size.y * 0.5 + 0.04;
         mesh.scale.setScalar(0.88);
         mesh.visible = !heatmapVisibleRef.current;
+        if (annulusRef.current) {
+          rebuildClones(scene, mesh, geometry, wireframeRef.current);
+        }
         const positionCount = geometry.attributes.position.count;
         const statsPayload = {
           triangles: positionCount / 3,
@@ -461,6 +562,60 @@ export default function BladeViewer({
         mesh.userData.stats = statsPayload;
         scene.add(mesh);
         meshRef.current = mesh;
+
+        // Stage assembly (outer architecture)
+        const stageGroup = new THREE.Group();
+        const casing = new THREE.Mesh(
+          new THREE.CylinderGeometry(5.4, 5.4, 4.6, 64, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.18, wireframe: true })
+        );
+        casing.position.y = mesh.position.y;
+        stageGroup.add(casing);
+        for (let i = 0; i < 24; i += 1) {
+          const angle = (i / 24) * Math.PI * 2;
+          const vane = new THREE.Mesh(
+            new THREE.BoxGeometry(0.06, 2.6, 0.35),
+            new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 })
+          );
+          vane.position.set(Math.sin(angle) * 4.8, mesh.position.y, Math.cos(angle) * 4.8);
+          vane.rotation.y = -angle;
+          stageGroup.add(vane);
+        }
+        const disk = new THREE.Mesh(
+          new THREE.CylinderGeometry(2.4, 2.4, 0.35, 48),
+          new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.9, roughness: 0.2 })
+        );
+        disk.position.y = mesh.position.y - 2.0;
+        stageGroup.add(disk);
+
+        // Stage 2 blades
+        for (let i = 0; i < 8; i += 1) {
+          const clone = mesh.clone();
+          clone.scale.setScalar(0.85);
+          const angle = (i / 8) * Math.PI * 2;
+          clone.position.set(Math.sin(angle) * 2.2, mesh.position.y - 0.6, Math.cos(angle) * 2.2 - 1.8);
+          clone.rotation.y = -angle;
+          clone.material = mesh.material.clone();
+          clone.material.color.setHex(0xf97316);
+          stageGroup.add(clone);
+        }
+
+        // Cooling manifolds
+        for (let i = 0; i < 4; i += 1) {
+          const angle = (i / 4) * Math.PI * 2;
+          const pipe = new THREE.Mesh(
+            new THREE.TorusGeometry(3.6, 0.12, 12, 48),
+            new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.7, roughness: 0.3 })
+          );
+          pipe.position.set(0, mesh.position.y + (i - 1.5) * 0.9, 0);
+          pipe.rotation.x = Math.PI / 2;
+          pipe.rotation.z = angle;
+          stageGroup.add(pipe);
+        }
+
+        scene.add(stageGroup);
+
+        fitRadius = 6.2;
 
         homeTarget.set(0, mesh.position.y, 0);
         fitRadius = Math.max(size.x, size.y, size.z) * 0.56;
@@ -658,6 +813,12 @@ export default function BladeViewer({
         heatmapMesh.geometry.dispose();
         heatmapMesh.material.dispose();
       }
+      clonesRef.current.forEach((clone) => {
+        scene.remove(clone);
+        clone.geometry.dispose();
+        clone.material.dispose();
+      });
+      clonesRef.current = [];
       ground.geometry.dispose();
       ground.material.dispose();
       grid.geometry.dispose();

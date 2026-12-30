@@ -65,6 +65,8 @@ class SamplerConfig:
     n_initial: int = 256
     n_boundary: int = 512
     seed: int = 0
+    near_surface_fraction: float = 0.0
+    near_surface_offset_m: float = 0.003
 
 
 @dataclass
@@ -95,14 +97,47 @@ def _uniform_spatial(
     return np.column_stack(columns)
 
 
+def _near_surface_spatial(
+    rng: np.random.Generator,
+    config: HeatPDEConfig,
+    count: int,
+    offset_m: float,
+    points: np.ndarray,
+    normals: np.ndarray,
+) -> np.ndarray:
+    """Sample points inside the blade near the surface by offsetting along -normal."""
+    indices = rng.integers(0, len(points), size=count)
+    depth = rng.uniform(0.0, max(float(offset_m), 0.0), size=count)[:, None]
+    xyz = points[indices] - normals[indices] * depth
+    bounds = config.bounds_si()
+    for axis_index, key in enumerate(("x", "y", "z")):
+        low, high = bounds[key]
+        xyz[:, axis_index] = np.clip(xyz[:, axis_index], low, high)
+    return xyz
+
+
 def sample_interior(
     config: HeatPDEConfig,
     sampler: SamplerConfig,
     dtype=torch.float32,
 ) -> PointBatch:
-    """Sample collocation points in the bounding box and time window."""
+    """Sample collocation points in the bounding box and time window.
+
+    If near_surface_fraction is above zero, that share of the points is drawn
+    near the blade surface (up to near_surface_offset_m along the inward normal)
+    so the thin thermal layer near the surface is covered.
+    """
     rng = np.random.default_rng(sampler.seed)
-    xyz = _uniform_spatial(rng, config, sampler.n_interior)
+    fraction = min(max(float(sampler.near_surface_fraction), 0.0), 1.0)
+    count_near = int(round(sampler.n_interior * fraction))
+    count_box = sampler.n_interior - count_near
+    xyz = _uniform_spatial(rng, config, count_box)
+    if count_near > 0:
+        points, normals, _ = load_blade_surface()
+        near = _near_surface_spatial(
+            rng, config, count_near, sampler.near_surface_offset_m, points, normals
+        )
+        xyz = np.concatenate([xyz, near], axis=0)
     bounds = config.bounds_si()
     time = rng.uniform(bounds["t"][0], bounds["t"][1], size=sampler.n_interior)
     return PointBatch(

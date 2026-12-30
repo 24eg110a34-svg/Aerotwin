@@ -48,6 +48,7 @@ from src.pinn.model import TemperatureMLP
 from src.pinn.physics import HeatPDEConfig
 from src.pinn.samplers import (
     DataReference,
+    PointBatch,
     SamplerConfig,
     load_data_reference,
     sample_boundary,
@@ -115,8 +116,11 @@ class TrainingConfig:
     n_interior: int = 256
     n_initial: int = 64
     n_boundary: int = 128
+    near_surface_fraction: float = 0.0
+    near_surface_offset_m: float = 0.003
     resample_every: int = 25
     seed: int = 42
+    device: str = "cpu"
 
     adam_steps: int = 1000
     adam_lr: float = 1.0e-3
@@ -132,22 +136,48 @@ class TrainingConfig:
     w_data: float = 0.0
 
 
+def _move_batch(batch: PointBatch, device: torch.device) -> PointBatch:
+    """Move one point batch to device and keep its leaf autograd flags."""
+    def move(tensor: torch.Tensor | None, requires_grad: bool | None = None) -> torch.Tensor | None:
+        if tensor is None:
+            return None
+        wants_grad = tensor.requires_grad if requires_grad is None else requires_grad
+        return tensor.detach().to(device).requires_grad_(wants_grad)
+
+    return PointBatch(
+        x=move(batch.x),
+        y=move(batch.y),
+        z=move(batch.z),
+        t=move(batch.t),
+        normals=move(batch.normals, False),
+        temperature=move(batch.temperature, False),
+    )
+
+
 def _build_inputs(
     pde_config: HeatPDEConfig,
     train_config: TrainingConfig,
     epoch: int,
     reference: DataReference,
+    device: torch.device,
 ) -> LossInputs:
     sampler = SamplerConfig(
         n_interior=train_config.n_interior,
         n_initial=train_config.n_initial,
         n_boundary=train_config.n_boundary,
         seed=train_config.seed + 100 * epoch,
+        near_surface_fraction=train_config.near_surface_fraction,
+        near_surface_offset_m=train_config.near_surface_offset_m,
     )
-    interior = sample_interior(pde_config, sampler, dtype=DTYPE)
-    initial = sample_initial(pde_config, sampler, dtype=DTYPE)
+    interior = _move_batch(sample_interior(pde_config, sampler, dtype=DTYPE), device)
+    initial = _move_batch(sample_initial(pde_config, sampler, dtype=DTYPE), device)
     boundary, _ = sample_boundary(pde_config, sampler, dtype=DTYPE)
-    data_batch = reference.batch if reference.available else None
+    boundary = _move_batch(boundary, device)
+    data_batch = (
+        _move_batch(reference.batch, device)
+        if reference.available and reference.batch is not None
+        else None
+    )
     return LossInputs(
         interior=interior,
         initial=initial,
@@ -189,7 +219,9 @@ def _checkpoint_payload(
     losses: dict[str, float],
 ) -> dict:
     return {
-        "model_state_dict": model.state_dict(),
+        "model_state_dict": {
+            key: value.detach().cpu() for key, value in model.state_dict().items()
+        },
         "architecture": {
             "hidden_dim": train_config.hidden_dim,
             "num_hidden_layers": train_config.num_hidden_layers,
@@ -293,8 +325,15 @@ def train(
         w_data=train_config.w_data,
     )
 
+    if train_config.device == "cuda" and not torch.cuda.is_available():
+        raise ValueError(
+            "device 'cuda' requested but CUDA is not available in this PyTorch build"
+        )
+    device = torch.device(train_config.device)
+
     torch.manual_seed(train_config.seed)
     torch.set_num_threads(min(4, torch.get_num_threads()))
+    print("device:", device)
 
     reference = load_data_reference(dtype=DTYPE)
     print("data reference available:", reference.available)
@@ -305,7 +344,7 @@ def train(
         num_hidden_layers=train_config.num_hidden_layers,
         activation=train_config.activation,
         config=pde_config,
-    ).to(dtype=DTYPE)
+    ).to(device=device, dtype=DTYPE)
     print("model parameters:", model.count_parameters())
 
     rows: list[dict] = []
@@ -316,16 +355,32 @@ def train(
     best_total = float("inf")
     best_payload: dict | None = None
     best_row: dict | None = None
-    inputs = _build_inputs(pde_config, train_config, epoch=0, reference=reference)
+    inputs = _build_inputs(
+        pde_config, train_config, epoch=0, reference=reference, device=device
+    )
+    resample_note = (
+        str(train_config.resample_every)
+        if train_config.resample_every > 0
+        else "disabled"
+    )
     print(
         f"Adam stage: steps={train_config.adam_steps}, lr={train_config.adam_lr}, "
-        f"resample_every={train_config.resample_every}"
+        f"resample_every={resample_note}, "
+        f"near_surface_fraction={train_config.near_surface_fraction}"
     )
     for step in range(1, train_config.adam_steps + 1):
-        if step > 1 and (step - 1) % train_config.resample_every == 0:
+        if (
+            step > 1
+            and train_config.resample_every > 0
+            and (step - 1) % train_config.resample_every == 0
+        ):
             epoch = (step - 1) // train_config.resample_every
             inputs = _build_inputs(
-                pde_config, train_config, epoch=epoch, reference=reference
+                pde_config,
+                train_config,
+                epoch=epoch,
+                reference=reference,
+                device=device,
             )
 
         optimizer.zero_grad(set_to_none=True)
@@ -373,7 +428,11 @@ def train(
             f"lr={train_config.lbfgs_lr}, history_size={train_config.lbfgs_history_size}"
         )
         lbfgs_inputs = _build_inputs(
-            pde_config, train_config, epoch=900000, reference=reference
+            pde_config,
+            train_config,
+            epoch=900000,
+            reference=reference,
+            device=device,
         )
         lbfgs_optimizer = torch.optim.LBFGS(
             model.parameters(),
@@ -567,10 +626,26 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--adam-lr", type=float, default=defaults.adam_lr)
     parser.add_argument("--lbfgs-iterations", type=int, default=defaults.lbfgs_iterations)
     parser.add_argument("--lbfgs-lr", type=float, default=defaults.lbfgs_lr)
+    parser.add_argument(
+        "--lbfgs-history-size", type=int, default=defaults.lbfgs_history_size
+    )
     parser.add_argument("--n-interior", type=int, default=defaults.n_interior)
     parser.add_argument("--n-initial", type=int, default=defaults.n_initial)
     parser.add_argument("--n-boundary", type=int, default=defaults.n_boundary)
-    parser.add_argument("--resample-every", type=int, default=defaults.resample_every)
+    parser.add_argument(
+        "--resample-every", type=int, default=defaults.resample_every
+    )
+    parser.add_argument(
+        "--near-surface-fraction",
+        type=float,
+        default=defaults.near_surface_fraction,
+    )
+    parser.add_argument(
+        "--near-surface-offset-m",
+        type=float,
+        default=defaults.near_surface_offset_m,
+    )
+    parser.add_argument("--device", choices=["cpu", "cuda"], default=defaults.device)
     parser.add_argument("--log-every", type=int, default=defaults.log_every)
     parser.add_argument("--hidden-dim", type=int, default=defaults.hidden_dim)
     parser.add_argument("--num-hidden-layers", type=int, default=defaults.num_hidden_layers)
@@ -592,13 +667,17 @@ def main() -> int:
         n_interior=args.n_interior,
         n_initial=args.n_initial,
         n_boundary=args.n_boundary,
-        resample_every=max(1, args.resample_every),
+        near_surface_fraction=min(max(args.near_surface_fraction, 0.0), 1.0),
+        near_surface_offset_m=max(0.0, args.near_surface_offset_m),
+        resample_every=max(0, args.resample_every),
         log_every=max(1, args.log_every),
         seed=args.seed,
+        device=args.device,
         adam_steps=max(0, args.adam_steps),
         adam_lr=args.adam_lr,
         lbfgs_iterations=max(0, args.lbfgs_iterations),
         lbfgs_lr=args.lbfgs_lr,
+        lbfgs_history_size=max(1, args.lbfgs_history_size),
         w_pde=args.w_pde,
         w_ic=args.w_ic,
         w_bc=args.w_bc,

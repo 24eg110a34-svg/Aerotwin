@@ -33,7 +33,7 @@ data/processed/              # geometry and summary CSV files
 data/processed/hpt_geometry_xyz.csv  # mapped 3D Cartesian geometry (inch)
 outputs/logs/                # train_log.csv and train_summary.json
 outputs/plots/               # loss curves and PDE residual slice
-outputs/checkpoints/         # final_model.pt in repo; best_model.pt is written by training
+outputs/checkpoints/         # final_model.pt in repo; best_model.pt is written by training and ignored by git
 src/schema_mapping.py        # (x, rtheta, r) -> (x, y, z) and readiness report
 src/extract_surface_temperature.py  # raw SURFDATA -> data/processed/hpt_surface_flow.csv
 src/pinn/physics.py          # heat PDE, units, IC, BC, torch residual
@@ -48,6 +48,7 @@ src/pinn/diagnostics.py      # residual slice and loss component plots
 src/pinn/export_surface.py   # T_hat export and viewer heatmap data
 src/pinn/week2_report.py     # Week 2 verification report builder
 viewer/                      # React + Three.js + OrbitControls viewer
+viewer/aerotwin_dashboard.html  # standalone Week 3 dashboard (one file, CDN scripts only)
 week1_report.json            # Week 1 readiness report
 week2_report.json            # Week 2 verification report
 ```
@@ -208,7 +209,7 @@ After the run, a validation line shows the same split terms on the last batch.
 - `outputs/logs/train_log.csv` and `outputs/logs/train_summary.json`
 - `outputs/plots/train_loss_curve.png`
 - `outputs/checkpoints/best_model.pt` and `outputs/checkpoints/final_model.pt`
-  (written by training; only `final_model.pt` is tracked)
+  (written by training; only `final_model.pt` is tracked and `best_model.pt` is ignored by git)
 
 Generate diagnostic plots (after training):
 
@@ -288,3 +289,14 @@ npm run build
 ```
 
 The component is `viewer/src/BladeViewer.jsx`.
+
+## 8. Standalone Week 3 dashboard
+
+Open `viewer/aerotwin_dashboard.html` in a browser. It is one static file and
+loads Three.js 0.128 and Chart.js 3.9.1 from a CDN. It does not need `npm`.
+
+The dashboard shows a NASA-style blade model with cooling markers, isotherms,
+and PBR lighting. It also has camera presets, a colormap selector, annulus
+blade counts, an inspector with profiles, render telemetry, and diagnostics for
+the baseline prediction. The baseline field is the same as the viewer heatmap.
+Week 3 diagnostic views use the same prediction and write no new outputs.
