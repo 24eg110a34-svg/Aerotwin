@@ -1,0 +1,13 @@
+{
+  "source_rows": 18981,
+  "mapped_rows": 18981,
+  "rows_checked": 18981,
+  "input_unit_assumption": "inches",
+  "maximum_coordinate_error_m": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0
+  },
+  "tolerance_m": 1e-06,
+  "result": "PASS"
+}
