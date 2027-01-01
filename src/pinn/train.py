@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import subprocess
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -70,6 +71,22 @@ LOSS_SOURCE_KEYS = (
     ("L_bc", "bc_loss"),
     ("L_data", "data_loss"),
 )
+
+
+def _git_commit() -> str | None:
+    """Return the short git commit hash of the working tree, if available."""
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    commit = result.stdout.strip()
+    return commit or None
 
 
 def _split_losses(losses: dict[str, float]) -> dict[str, float]:
@@ -124,6 +141,7 @@ class TrainingConfig:
 
     adam_steps: int = 1000
     adam_lr: float = 1.0e-3
+    lr_schedule: str = "none"
     log_every: int = 50
 
     lbfgs_iterations: int = 50
@@ -352,6 +370,20 @@ def train(
     steps_since_start = 0
 
     optimizer = torch.optim.Adam(model.parameters(), lr=train_config.adam_lr)
+    scheduler = None
+    if train_config.adam_steps > 0:
+        if train_config.lr_schedule == "cosine":
+            scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+                optimizer,
+                T_max=max(1, train_config.adam_steps),
+                eta_min=train_config.adam_lr * 0.05,
+            )
+        elif train_config.lr_schedule == "step":
+            scheduler = torch.optim.lr_scheduler.StepLR(
+                optimizer,
+                step_size=max(1, train_config.adam_steps // 4),
+                gamma=0.5,
+            )
     best_total = float("inf")
     best_payload: dict | None = None
     best_row: dict | None = None
@@ -365,7 +397,7 @@ def train(
     )
     print(
         f"Adam stage: steps={train_config.adam_steps}, lr={train_config.adam_lr}, "
-        f"resample_every={resample_note}, "
+        f"lr_schedule={train_config.lr_schedule}, resample_every={resample_note}, "
         f"near_surface_fraction={train_config.near_surface_fraction}"
     )
     for step in range(1, train_config.adam_steps + 1):
@@ -391,6 +423,8 @@ def train(
         total.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=10.0)
         optimizer.step()
+        if scheduler is not None:
+            scheduler.step()
         steps_since_start += 1
 
         elapsed = time.perf_counter() - start_time
@@ -446,7 +480,7 @@ def train(
         lbfgs_best = float("inf")
 
         def closure() -> torch.Tensor:
-            nonlocal lbfgs_closure_calls, lbfgs_best
+            nonlocal lbfgs_closure_calls, lbfgs_best, best_total, best_payload, best_row
             lbfgs_optimizer.zero_grad(set_to_none=True)
             closure_losses = compute_pinn_losses(
                 model, lbfgs_inputs, pde_config, weights
@@ -463,6 +497,24 @@ def train(
             )
             if values["total"] < lbfgs_best:
                 lbfgs_best = values["total"]
+            if values["total"] < best_total:
+                best_total = values["total"]
+                best_payload = _checkpoint_payload(
+                    model,
+                    pde_config,
+                    train_config,
+                    weights,
+                    reference,
+                    "lbfgs",
+                    train_config.adam_steps + lbfgs_closure_calls,
+                    values,
+                )
+                best_row = {
+                    "phase": "lbfgs",
+                    "step": train_config.adam_steps + lbfgs_closure_calls,
+                    **_split_losses(values),
+                    "elapsed_s": elapsed,
+                }
             print(
                 f"  lbfgs closure {lbfgs_closure_calls:3d} "
                 f"{_format_losses(_split_losses(values))}"
@@ -580,8 +632,13 @@ def train(
             "losses": validation_values,
             "note": "Validation uses the last training batch after the run ends.",
         },
-        "best_total_loss": best_total if best_total < float("inf") else final_values["total"],
+        "best_total_loss": (
+            best_row["total"]
+            if best_row is not None
+            else (best_total if best_total < float("inf") else final_values["total"])
+        ),
         "best_checkpoint_row": best_row,
+        "git_commit": _git_commit(),
         "wall_time_s": elapsed,
         "outputs": {
             "log_csv": _relative_path(log_path),
@@ -624,6 +681,11 @@ def _parse_args() -> argparse.Namespace:
     defaults = TrainingConfig()
     parser.add_argument("--adam-steps", type=int, default=defaults.adam_steps)
     parser.add_argument("--adam-lr", type=float, default=defaults.adam_lr)
+    parser.add_argument(
+        "--lr-schedule",
+        choices=["none", "cosine", "step"],
+        default=defaults.lr_schedule,
+    )
     parser.add_argument("--lbfgs-iterations", type=int, default=defaults.lbfgs_iterations)
     parser.add_argument("--lbfgs-lr", type=float, default=defaults.lbfgs_lr)
     parser.add_argument(
@@ -675,6 +737,7 @@ def main() -> int:
         device=args.device,
         adam_steps=max(0, args.adam_steps),
         adam_lr=args.adam_lr,
+        lr_schedule=args.lr_schedule,
         lbfgs_iterations=max(0, args.lbfgs_iterations),
         lbfgs_lr=args.lbfgs_lr,
         lbfgs_history_size=max(1, args.lbfgs_history_size),

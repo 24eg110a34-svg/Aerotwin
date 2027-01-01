@@ -1,0 +1,124 @@
+{
+  "baseline_snapshot": [
+    {
+      "source": "outputs/logs/train_log.csv",
+      "copy": "outputs/runs/baseline/train_log.csv",
+      "bytes": 16285,
+      "sha256": "6d2248f5fdcf5d6af8855ba85642963ad5525d0701991158813ee913a031346d"
+    },
+    {
+      "source": "outputs/logs/train_summary.json",
+      "copy": "outputs/runs/baseline/train_summary.json",
+      "bytes": 4259,
+      "sha256": "21fc97bafcbfa81509d066b063d710be7a0a2767418626556aaf20cb9bf8d04d"
+    },
+    {
+      "source": "outputs/checkpoints/final_model.pt",
+      "copy": "outputs/runs/baseline/final_model.pt",
+      "bytes": 110025,
+      "sha256": "cfda02678f8d15266a3b81f30a7b328e8cf3c91551741b032208b7b1dc27ffaf"
+    },
+    {
+      "source": "outputs/plots/train_loss_curve.png",
+      "copy": "outputs/runs/baseline/train_loss_curve.png",
+      "bytes": 89141,
+      "sha256": "389c9c6b920c89bb54c63580327f179e31f60687ded6e461c7c19cf232bae530"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "outputs/logs/train_log.csv",
+      "written_by": "src/pinn/train.py",
+      "exists": true,
+      "bytes": 16285,
+      "git_tracked": true,
+      "note": "Locked baseline training log. Tracked in git."
+    },
+    {
+      "path": "outputs/logs/train_summary.json",
+      "written_by": "src/pinn/train.py",
+      "exists": true,
+      "bytes": 4259,
+      "git_tracked": true,
+      "note": "Locked baseline training summary. Tracked in git."
+    },
+    {
+      "path": "outputs/checkpoints/final_model.pt",
+      "written_by": "src/pinn/train.py",
+      "exists": true,
+      "bytes": 110025,
+      "git_tracked": true,
+      "note": "Locked baseline final checkpoint. Tracked in git."
+    },
+    {
+      "path": "outputs/checkpoints/best_model.pt",
+      "written_by": "src/pinn/train.py",
+      "exists": false,
+      "bytes": null,
+      "git_tracked": false,
+      "note": "Lowest weighted total-loss checkpoint. Ignored by .gitignore; written on every training run and not tracked."
+    },
+    {
+      "path": "data/processed/pinn_surface_temperature.csv",
+      "written_by": "src/pinn/export_surface.py",
+      "exists": true,
+      "bytes": 2287064,
+      "git_tracked": true,
+      "note": "Exported surface T_hat at t_final. Tracked in git."
+    },
+    {
+      "path": "data/processed/pinn_surface_temperature_summary.json",
+      "written_by": "src/pinn/export_surface.py",
+      "exists": true,
+      "bytes": 2257,
+      "git_tracked": true,
+      "note": "Exported surface T_hat summary. Tracked in git."
+    },
+    {
+      "path": "viewer/public/pinn_surface_heatmap.json",
+      "written_by": "src/pinn/export_surface.py",
+      "exists": true,
+      "bytes": 2397317,
+      "git_tracked": true,
+      "note": "Viewer heatmap payload. Tracked in git."
+    },
+    {
+      "path": "outputs/plots/train_loss_curve.png",
+      "written_by": "src/pinn/train.py",
+      "exists": true,
+      "bytes": 89141,
+      "git_tracked": true,
+      "note": "Training loss curve. Tracked in git."
+    },
+    {
+      "path": "outputs/plots/pde_residual_slice.png",
+      "written_by": "src/pinn/diagnostics.py",
+      "exists": true,
+      "bytes": 74368,
+      "git_tracked": true,
+      "note": "PDE residual slice plot. Tracked in git."
+    },
+    {
+      "path": "outputs/plots/loss_components.png",
+      "written_by": "src/pinn/diagnostics.py",
+      "exists": true,
+      "bytes": 64979,
+      "git_tracked": true,
+      "note": "Loss component plot. Tracked in git."
+    },
+    {
+      "path": "outputs/logs/diagnostics_summary.json",
+      "written_by": "src/pinn/diagnostics.py",
+      "exists": false,
+      "bytes": null,
+      "git_tracked": false,
+      "note": "Residual slice statistics and 20,000-point probe summary."
+    }
+  ],
+  "missing_artifacts": [
+    "outputs/checkpoints/best_model.pt",
+    "outputs/logs/diagnostics_summary.json"
+  ],
+  "untracked_artifacts": [],
+  "note": "The locked baseline is not re-trained. outputs/runs/baseline holds a copy of its logs and final checkpoint so later runs cannot lose it."
+}

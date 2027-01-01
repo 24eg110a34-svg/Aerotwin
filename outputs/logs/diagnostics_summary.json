@@ -1,0 +1,53 @@
+{
+  "checkpoint": "outputs/checkpoints/final_model.pt",
+  "residual_slice": {
+    "path": "outputs/plots/pde_residual_slice.png",
+    "grid_size": 96,
+    "time_s": 1.0,
+    "y_m": 0.344043,
+    "max_residual_k_per_s": 1036.5150879508296,
+    "median_residual_k_per_s": 91.03600999099014,
+    "floor_k_per_s": 0.0010365150879508296,
+    "total_points": 9216,
+    "finite_points": 9216,
+    "nonfinite_nan_count": 0,
+    "nonfinite_inf_count": 0,
+    "below_floor_count": 0,
+    "nonfinite_masked": true
+  },
+  "loss_components": {
+    "path": "outputs/plots/loss_components.png",
+    "log_csv": "outputs/logs/train_log.csv",
+    "rows": 143,
+    "inactive_terms": [
+      "data"
+    ],
+    "last_step": 2102
+  },
+  "probe": {
+    "points": 20000,
+    "seed": 0,
+    "time_s": 1.0,
+    "t_min_k": -709.6978060536542,
+    "t_max_k": 2174.32268414415,
+    "t_mean_k": 565.9012944522951,
+    "range_low_k": 300.0,
+    "range_high_k": 1588.669,
+    "outside_range_points": 6680,
+    "outside_range_percent": 33.4,
+    "below_range_points": 6311,
+    "above_range_points": 369,
+    "residual_median_k_per_s": 64.72489400629692,
+    "residual_p99_k_per_s": 444.42616980925374,
+    "residual_max_k_per_s": 1041.6658568096761,
+    "residual_nan_count": 0,
+    "residual_inf_count": 0,
+    "residual_finite_points": 20000,
+    "temperature_nan_count": 0,
+    "temperature_inf_count": 0,
+    "nonfinite_flagged": true,
+    "note": "Random uniform points in the axis-aligned geometry box at t = t_final. Some points lie outside the solid blade; this is a residual probe, not a validation against measured blade temperature."
+  },
+  "nonfinite_flagged": true,
+  "note": "Residual slice is a PINN physics diagnostic on the axis-aligned geometry box, not a validation against measured blade temperature."
+}

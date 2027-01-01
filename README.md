@@ -295,8 +295,82 @@ The component is `viewer/src/BladeViewer.jsx`.
 Open `viewer/aerotwin_dashboard.html` in a browser. It is one static file and
 loads Three.js 0.128 and Chart.js 3.9.1 from a CDN. It does not need `npm`.
 
-The dashboard shows a NASA-style blade model with cooling markers, isotherms,
-and PBR lighting. It also has camera presets, a colormap selector, annulus
-blade counts, an inspector with profiles, render telemetry, and diagnostics for
-the baseline prediction. The baseline field is the same as the viewer heatmap.
-Week 3 diagnostic views use the same prediction and write no new outputs.
+The dashboard is an engineering console with three tabs and no presentation
+slides or Q&A content:
+
+1. **3D Blade Viewer**: the real exported surface payload (`viewer/public/pinn_surface_heatmap.json`)
+   with time scrubber over `[0, t_final]`, slice plane, mesh grid, steel /
+   titanium / chrome / gold finishes, colormap and annulus blade count, Kelvin
+   legend, and compact KPIs from the active run.
+2. **Diagnostics & Losses**: real loss chart from `outputs/logs/train_log.csv`,
+   the saved plots (`train_loss_curve.png`, `loss_components.png`,
+   `pde_residual_slice.png`), the 20,000-point probe table, and the Baseline vs.
+   Ablation A / B / C table.
+3. **Mesh & Config Inspector**: domain bounds in SI units, `HeatPDEConfig`
+   constants, surface point count, thermal penetration depth
+   `sqrt(alpha * t_final)` (~1.8 mm), active run metadata (commit, device, seed,
+   optimizer steps), and the artifact manifest.
+
+The dashboard embeds a snapshot of real artifacts built by
+`python viewer/scripts/build_dashboard.py`. Re-run that script after new
+training or diagnostic outputs. `w_data = 0.0` and
+`pinn_temperature_training_ready = false` stay visible on every tab.
+
+## 9. Week 3 ablations, diagnostics, and artifact snapshot
+
+Snapshot the locked baseline (does not re-train it):
+
+```bash
+python scripts/snapshot_baseline.py
+```
+
+This copies `train_log.csv`, `train_summary.json`, `final_model.pt`, and
+`train_loss_curve.png` into `outputs/runs/baseline/` and writes
+`manifest.json` with where each artifact is written, whether it exists, and
+whether git tracks it. Existing baseline copies are never overwritten.
+`outputs/checkpoints/best_model.pt` is written by every training run and is
+ignored by git; the baseline snapshot keeps `final_model.pt`.
+
+Training flags added for Week 3:
+
+- `--device cpu|cuda` (default `cpu`; model and batches move to the device,
+  checkpoint tensors are saved on CPU)
+- `--lbfgs-history-size` (default 10)
+- `--resample-every 0` means no resampling
+- `--lr-schedule none|cosine|step` (default `none`; baseline stays reproducible)
+- `--near-surface-fraction` and `--near-surface-offset-m` (default off, offset 3 mm)
+- `--w-pde`, `--w-ic`, `--w-bc`, `--w-data` (keep `w_data = 0.0`)
+
+`best_model.pt` is saved at the lowest weighted total loss and
+`train_summary.json` records the matching `best_checkpoint_row` (phase, step,
+losses).
+
+Diagnostics (`python -m src.pinn.diagnostics`) now mask and count non-finite
+residual cells instead of clamping them to the plot floor, run a 20,000-point
+probe at `t_final` in the geometry box (T_hat min/max, % outside
+`[300, 1588.669] K`, |r| median/p99/max), and write
+`outputs/logs/diagnostics_summary.json`.
+
+Run the deterministic ablations (seed 42):
+
+```bash
+python scripts/run_week3_ablations.py --only a
+python scripts/run_week3_ablations.py --only b
+python scripts/run_week3_ablations.py --only c
+```
+
+Each run archives `train_log.csv`, `train_summary.json`, `final_model.pt`,
+`diagnostics_summary.json`, and `run_meta.json` in `outputs/runs/ablation_<x>/`
+and writes plots to `outputs/plots/ablation_<x>/`. The locked baseline files in
+`outputs/logs/` and `outputs/checkpoints/` are not touched by the ablations.
+Ablation D (GPU benchmark) is recorded only when a CUDA PyTorch build is
+installed.
+
+Re-run the winning config through the full pipeline:
+
+```bash
+python scripts/run_week3_winner.py
+```
+
+This runs train -> diagnostics -> export_surface -> week2_report -> baseline
+manifest -> `outputs/runs/week3_comparison.md` -> dashboard rebuild.

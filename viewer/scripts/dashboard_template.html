@@ -1,0 +1,1717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AeroTwin HPT Engineering Console</title>
+<style>
+  :root {
+    --bg: #060b14;
+    --panel: #0a1220;
+    --panel-2: #0d1728;
+    --line: rgba(148, 163, 184, 0.16);
+    --line-strong: rgba(148, 163, 184, 0.30);
+    --text: #e2ecf8;
+    --muted: #8ea3bd;
+    --dim: #64748b;
+    --accent: #38bdf8;
+    --warn: #f59e0b;
+    --ok: #34d399;
+    --mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); }
+  body { min-height: 100vh; }
+  .app { max-width: 1760px; margin: 0 auto; padding: 8px 14px 14px; }
+
+  .topbar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: space-between; padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: linear-gradient(180deg, #0c1728, #080f1b); }
+  .brand { display: flex; align-items: center; gap: 9px; }
+  .brand-mark { width: 24px; height: 24px; border: 1px solid var(--line-strong); border-radius: 5px; display: grid; place-items: center; background: #060e1a; }
+  .eyebrow { margin: 0; font-family: var(--mono); font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 1px 0 0; font-size: 14px; font-weight: 600; letter-spacing: 0.01em; }
+  .topbar-status { display: flex; flex-wrap: wrap; gap: 6px; }
+  .status-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 4px; font-family: var(--mono); font-size: 10px; color: #b9cbe2; background: #0a1322; white-space: nowrap; }
+  .status-pill strong { color: var(--text); font-weight: 600; }
+  .status-pill-warn { border-color: rgba(245, 158, 11, 0.35); color: #fcd9a0; }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); display: inline-block; }
+  .status-dot-warn { background: var(--warn); }
+  .status-dot-accent { background: var(--accent); }
+
+  .tabbar { display: flex; gap: 6px; margin: 8px 0 9px; border-bottom: 1px solid var(--line); padding-bottom: 6px; flex-wrap: wrap; }
+  .tab-button { background: #0a1322; color: #a9bcd4; border: 1px solid var(--line); border-radius: 4px; padding: 5px 12px; font-size: 11px; font-family: var(--mono); letter-spacing: 0.02em; cursor: pointer; }
+  .tab-button:hover { color: var(--text); border-color: var(--line-strong); }
+  .tab-button.is-active { color: #dff3ff; border-color: rgba(56, 189, 248, 0.55); background: rgba(56, 189, 248, 0.12); }
+
+  .page { display: none; }
+  .page.is-active { display: block; }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
+  .panel + .panel { margin-top: 10px; }
+  .panel-kicker { margin: 0 0 3px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #dbe8f6; }
+  h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: #c8d9ec; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  .console-grid { display: grid; grid-template-columns: minmax(0, 1fr) 252px; gap: 10px; align-items: start; }
+  @media (max-width: 1080px) { .console-grid { grid-template-columns: 1fr; } }
+  .viewer-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .viewer-canvas { position: relative; height: clamp(290px, 45vh, 600px); background: radial-gradient(ellipse at 50% 44%, #172b4d 0%, #0d1c34 34%, #071120 68%, #03070e 100%); }
+  .viewer-canvas::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 48%, rgba(3,6,11,0) 58%, rgba(2,4,8,0.42) 100%); z-index: 2; }
+  .viewer-canvas canvas { display: block; width: 100%; height: 100%; position: relative; z-index: 1; }
+  .canvas-chips { z-index: 3; }
+  .canvas-chips { position: absolute; top: 8px; left: 8px; display: flex; gap: 5px; flex-wrap: wrap; pointer-events: none; }
+  .viewer-chip { background: rgba(6, 12, 22, 0.78); border: 1px solid var(--line); border-radius: 4px; padding: 2px 7px; font-family: var(--mono); font-size: 10px; color: #cfe0f2; }
+  .viewer-chip-muted { color: var(--muted); }
+  .viewer-footer { border-top: 1px solid var(--line); padding: 5px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: #08101c; }
+  .time-row { display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 10px; color: #b9cbe2; }
+  .time-row input[type="range"] { width: 210px; accent-color: var(--accent); }
+  .viewer-button { background: #0c1728; color: #b9cbe2; border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; font-size: 10px; font-family: var(--mono); cursor: pointer; white-space: nowrap; }
+  .viewer-button:hover { border-color: var(--line-strong); color: var(--text); }
+  .viewer-button.is-active { background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.5); color: #dff3ff; }
+  .viewer-stats { font-family: var(--mono); font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: auto; min-width: 0; overflow-wrap: anywhere; }
+  .frame-strip { padding: 4px 10px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-family: var(--mono); font-size: 10px; color: #a9bcd4; background: #08101c; min-width: 0; overflow-wrap: anywhere; }
+  .frame-strip span { min-width: 0; max-width: 100%; }
+
+  .legend-row { padding: 6px 10px 7px; border-top: 1px solid var(--line); background: #08101c; }
+  .legend-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-family: var(--mono); font-size: 10px; color: #b9cbe2; margin-bottom: 4px; }
+  .legend-head .muted { color: var(--muted); }
+  .legend-bar { height: 8px; border: 1px solid var(--line); border-radius: 2px; }
+  .legend-ticks { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 9px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+  .control-rail { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 9px 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow: hidden; }
+  .rail-section { border-bottom: 1px solid var(--line); padding-bottom: 7px; min-width: 0; }
+  .rail-section:last-child { border-bottom: none; padding-bottom: 0; }
+  .rail-label { display: block; font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; overflow-wrap: anywhere; }
+  .rail-buttons { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+  .rail-buttons .viewer-button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  .finish-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 4px; vertical-align: middle; border: 1px solid rgba(255,255,255,0.25); }
+  .finish-dot[data-finish="steel"] { background: #9aa7b8; }
+  .finish-dot[data-finish="titanium"] { background: #c7d0db; }
+  .finish-dot[data-finish="chrome"] { background: #eef3f8; }
+  .finish-dot[data-finish="gold"] { background: #e8b84a; }
+  .control-select { width: 100%; max-width: 100%; min-width: 0; background: #0c1728; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font-family: var(--mono); font-size: 10px; margin-bottom: 5px; }
+  .rail-kv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 3px 8px; font-family: var(--mono); font-size: 10px; color: #a9bcd4; min-width: 0; }
+  .rail-kv span { min-width: 0; overflow-wrap: anywhere; }
+  .rail-kv span:nth-child(even) { color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+
+  .kpi-grid { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; scrollbar-color: rgba(148,163,184,0.3) transparent; }
+  .kpi { flex: 0 0 auto; min-width: 122px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; display: flex; flex-direction: column; gap: 1px; }
+  .kpi-label { font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; }
+  .kpi-value { font-family: var(--mono); font-size: 13px; font-weight: 600; color: #eaf3fc; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .kpi-sub { font-family: var(--mono); font-size: 9px; color: var(--dim); white-space: nowrap; }
+  .source-note { margin: 5px 0 0; font-family: var(--mono); font-size: 9px; color: var(--dim); line-height: 1.45; }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 5px; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; color: #c1d2e6; }
+  th { background: #0c1626; color: var(--muted); font-weight: 600; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 9px; font-family: var(--mono); letter-spacing: 0.04em; border: 1px solid var(--line); margin-left: 5px; }
+  .badge-ok { color: #a7f3d0; border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.1); }
+  .badge-warn { color: #fcd9a0; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.1); }
+
+  .chart-wrap { height: 280px; position: relative; margin: 6px 0 4px; }
+  .chart-caption { margin: 5px 0 0; font-family: var(--mono); font-size: 10px; color: var(--muted); line-height: 1.45; }
+  .plot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+  .plot-card { border: 1px solid var(--line); border-radius: 5px; padding: 8px; background: var(--panel-2); margin: 0; }
+  .plot-card img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 3px; background: #fff; }
+  .plot-card h3 { font-family: var(--mono); font-size: 11px; color: #cfe0f2; margin-bottom: 5px; }
+  .plot-card .plot-meta { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 5px; line-height: 1.45; }
+  .md-block { margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 5px; background: #08101c; color: #b9cbe2; font-family: var(--mono); font-size: 11px; line-height: 1.5; white-space: pre-wrap; overflow-x: auto; }
+  .formula-box { display: flex; flex-wrap: wrap; gap: 5px; }
+  .formula-box span { font-family: var(--mono); font-size: 11px; color: #cfe0f2; border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px; background: #08101c; }
+  .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; align-items: start; }
+  .footer { margin-top: 10px; padding-top: 7px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-family: var(--mono); font-size: 9px; color: var(--dim); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="18" height="18" fill="none">
+          <path d="M20 6c5 4 6 10 3 15-2 3-5 5-5 9 0 1.5.5 2.7 1.5 3.5-5-1-9-5-10-10-1-5 2-9 6-10.5 2-.8 3.5-3 4.5-7z" fill="#38bdf8"/>
+        </svg>
+      </div>
+      <div>
+        <p class="eyebrow">AeroTwin &middot; GE E&sup3; two-stage HPT</p>
+        <h1>HPT Engineering Console</h1>
+      </div>
+    </div>
+    <div class="topbar-status">
+      <span class="status-pill status-pill-warn"><span class="status-dot status-dot-warn"></span>w_data = <strong>0.0</strong> &middot; data loss inactive</span>
+      <span class="status-pill status-pill-warn"><span class="status-dot status-dot-warn"></span>pinn_temperature_training_ready = <strong id="pillReady">false</strong></span>
+      <span class="status-pill"><span class="status-dot status-dot-accent"></span><span id="pillRun">active run --</span></span>
+    </div>
+  </header>
+
+  <nav class="tabbar" aria-label="Dashboard tabs">
+    <button type="button" class="tab-button is-active" data-tab="viewer">3D Blade Viewer</button>
+    <button type="button" class="tab-button" data-tab="diagnostics">Diagnostics &amp; Losses</button>
+    <button type="button" class="tab-button" data-tab="inspector">Mesh &amp; Config Inspector</button>
+  </nav>
+
+  <main>
+    <section class="page is-active" id="page-viewer">
+      <div class="console-grid">
+        <div class="viewer-panel">
+          <div class="viewer-canvas">
+            <canvas id="c"></canvas>
+            <div class="canvas-chips">
+              <span class="viewer-chip">AeroTwin &middot; HPT blade</span>
+              <span class="viewer-chip viewer-chip-muted" id="viewChip">Hero Blade</span>
+              <span class="viewer-chip viewer-chip-muted" id="sliceChip">Slice plane y = -- m</span>
+            </div>
+          </div>
+          <div class="viewer-footer">
+            <span class="time-row">
+              <button type="button" class="viewer-button" id="timePlay">Play</button>
+              <span>t = <span id="timeValue">--</span> s</span>
+              <input type="range" id="timeSlider" min="0" max="1" step="any" value="1" aria-label="Time t in seconds" />
+            </span>
+            <span class="viewer-stats" id="telemetryStats">FPS -- &middot; draw calls -- &middot; triangles -- &middot; verts --</span>
+          </div>
+          <div class="frame-strip">
+            <span id="frameReadout">frame: --</span>
+            <span id="timeRangeReadout">window: --</span>
+          </div>
+          <div class="legend-row" id="sliceLegend">
+            <div class="legend-head">
+              <span>T_hat [K] &middot; global scale <span class="muted" id="legendGlobal">--</span> <span class="muted" id="legendTime">(t = -- s)</span></span>
+              <span class="muted" id="legendSource">exported PINN surface payload</span>
+            </div>
+            <div class="legend-bar" id="legendBar"></div>
+            <div class="legend-ticks"><span id="legendMin">--</span><span id="legendMid">--</span><span id="legendMax">--</span></div>
+          </div>
+          <div class="frame-strip">
+            <span id="sliceReadout">y-slice: --</span>
+          </div>
+        </div>
+
+        <aside class="control-rail" aria-label="Viewer controls">
+          <div class="rail-section">
+            <span class="rail-label">View</span>
+            <div class="rail-buttons">
+              <button type="button" class="viewer-button is-active" data-view="outer">Hero Blade</button>
+              <button type="button" class="viewer-button" data-view="sector">3-Blade Sector</button>
+              <button type="button" class="viewer-button" data-view="annulus">Annulus</button>
+            </div>
+          </div>
+          <div class="rail-section">
+            <span class="rail-label">Finish</span>
+            <div class="rail-buttons">
+              <button type="button" class="viewer-button is-active" data-finish="steel"><span class="finish-dot" data-finish="steel"></span>Steel</button>
+              <button type="button" class="viewer-button" data-finish="titanium"><span class="finish-dot" data-finish="titanium"></span>Titanium</button>
+              <button type="button" class="viewer-button" data-finish="chrome"><span class="finish-dot" data-finish="chrome"></span>Chrome</button>
+              <button type="button" class="viewer-button" data-finish="gold"><span class="finish-dot" data-finish="gold"></span>Gold</button>
+            </div>
+          </div>
+          <div class="rail-section">
+            <span class="rail-label">Overlays</span>
+            <div class="rail-buttons">
+              <button type="button" class="viewer-button is-active" id="heatmapToggle">Heatmap: ON</button>
+              <button type="button" class="viewer-button is-active" id="contourToggle">Isotherms: ON</button>
+              <button type="button" class="viewer-button" id="meshToggle">Mesh Grid: OFF</button>
+              <button type="button" class="viewer-button is-active" id="sliceToggle">Slice Plane: ON</button>
+              <button type="button" class="viewer-button" id="coolingToggle">Cooling Detail: OFF</button>
+              <button type="button" class="viewer-button" id="autoRotate">Auto-Rotate: OFF</button>
+              <button type="button" class="viewer-button" id="resetView">Reset View</button>
+            </div>
+          </div>
+          <div class="rail-section">
+            <span class="rail-label">Colormap</span>
+            <select class="control-select" id="colormapSelect" aria-label="Heatmap colormap">
+              <option value="inferno">Inferno</option>
+              <option value="magma" selected>Magma</option>
+              <option value="viridis">Viridis</option>
+              <option value="turbo">Turbo</option>
+            </select>
+            <span class="rail-label">Blades shown</span>
+            <select class="control-select" id="bladeCountSelect" aria-label="Annulus blade count">
+              <option value="3">3 (sector)</option>
+              <option value="16">16</option>
+              <option value="24" selected>24</option>
+              <option value="32">32</option>
+            </select>
+          </div>
+          <div class="rail-section">
+            <span class="rail-label">Active run</span>
+            <div class="rail-kv">
+              <span>t_final</span><span id="railTfinal">--</span>
+              <span>w_data</span><span id="railWdata">--</span>
+              <span>training_ready</span><span id="railReady">--</span>
+              <span>device</span><span id="railDevice">--</span>
+              <span>seed</span><span id="railSeed">--</span>
+              <span>commit</span><span id="railCommit">--</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="kpi-grid" id="kpiGrid"></div>
+      <p class="source-note" id="viewerSource"></p>
+    </section>
+
+    <section class="page" id="page-diagnostics">
+      <section class="panel">
+        <p class="panel-kicker">Training log</p>
+        <h2>Loss vs. iteration from train_log.csv (active run)</h2>
+        <div class="chart-wrap"><canvas id="lossChart"></canvas></div>
+        <p class="chart-caption" id="lossCaption">--</p>
+      </section>
+
+      <section class="panel">
+        <p class="panel-kicker">Saved plots</p>
+        <h2>Training and diagnostic plots from outputs/plots/</h2>
+        <div class="plot-grid">
+          <figure class="plot-card">
+            <h3>train_loss_curve.png</h3>
+            <img id="imgLossCurve" alt="Training loss curve" />
+            <figcaption class="plot-meta" id="metaLossCurve">--</figcaption>
+          </figure>
+          <figure class="plot-card">
+            <h3>loss_components.png</h3>
+            <img id="imgLossComponents" alt="Loss components plot" />
+            <figcaption class="plot-meta" id="metaLossComponents">--</figcaption>
+          </figure>
+          <figure class="plot-card">
+            <h3>pde_residual_slice.png</h3>
+            <img id="imgResidualSlice" alt="PDE residual slice" />
+            <figcaption class="plot-meta" id="metaResidualSlice">--</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="panel">
+        <p class="panel-kicker">20,000-point probe at t_final</p>
+        <h2>Active run probe and residual slice statistics</h2>
+        <div class="table-wrap"><table id="probeTable"><tbody></tbody></table></div>
+        <p class="chart-caption" id="probeCaption">--</p>
+      </section>
+
+      <section class="panel">
+        <p class="panel-kicker">Ablation study</p>
+        <h2>Baseline vs. Ablation A / B / C</h2>
+        <div class="table-wrap"><table id="ablationTable"><thead></thead><tbody></tbody></table></div>
+        <p class="chart-caption" id="ablationCaption">--</p>
+      </section>
+
+      <section class="panel">
+        <p class="panel-kicker">Week 3 comparison</p>
+        <h2>outputs/runs/week3_comparison.md</h2>
+        <pre class="md-block" id="comparisonMd">--</pre>
+      </section>
+    </section>
+
+    <section class="page" id="page-inspector">
+      <div class="two-col">
+        <section class="panel">
+          <p class="panel-kicker">HeatPDEConfig</p>
+          <h2>3D transient heat conduction equation (SI units: m, s, K)</h2>
+          <div class="formula-box">
+            <span>dT/dt - alpha &middot; &nabla;&sup2;T = 0</span>
+            <span>alpha = k / (rho &middot; cp)</span>
+            <span>T(x, y, z, 0) = T_initial</span>
+            <span>blade surface: convection (Robin) BC with h_conv, T_gas</span>
+            <span>w_data = 0.0 &middot; data_loss inactive</span>
+          </div>
+          <div class="table-wrap" style="margin-top:10px;"><table id="pdeTable"><tbody></tbody></table></div>
+        </section>
+
+        <section class="panel">
+          <p class="panel-kicker">Domain</p>
+          <h2>Domain bounds (SI)</h2>
+          <div class="table-wrap"><table id="boundsTable"><thead></thead><tbody></tbody></table></div>
+          <p class="chart-caption" id="boundsCaption">--</p>
+        </section>
+      </div>
+
+      <div class="two-col" style="margin-top:10px;">
+        <section class="panel">
+          <p class="panel-kicker">Mesh</p>
+          <h2>Surface mesh and sampling</h2>
+          <div class="table-wrap"><table id="meshTable"><tbody></tbody></table></div>
+          <p class="chart-caption" id="meshCaption">--</p>
+        </section>
+
+        <section class="panel">
+          <p class="panel-kicker">Run metadata</p>
+          <h2>Active run</h2>
+          <div class="table-wrap"><table id="runTable"><tbody></tbody></table></div>
+        </section>
+      </div>
+
+      <section class="panel" style="margin-top:10px;">
+        <p class="panel-kicker">Artifact manifest</p>
+        <h2>Artifact locations, tracking, and missing files</h2>
+        <div class="table-wrap"><table id="artifactTable"><thead></thead><tbody></tbody></table></div>
+        <p class="chart-caption" id="artifactCaption">--</p>
+      </section>
+
+      <section class="panel" style="margin-top:10px;">
+        <p class="panel-kicker">Coordinate mapping</p>
+        <h2>Cylindrical to Cartesian transform</h2>
+        <div class="formula-box">
+          <span>theta = rtheta / r</span>
+          <span>r = sqrt(y&sup2; + z&sup2;)</span>
+          <span>x_cart = x &middot; 0.0254</span>
+          <span>y_cart = r &middot; cos(theta) &middot; 0.0254</span>
+          <span>z_cart = r &middot; sin(theta) &middot; 0.0254</span>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>AeroTwin &middot; HPT engineering console</span>
+    <span id="footerSource">source: embedded artifact snapshot</span>
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+<script>
+/*__AEROTWIN_DATA__*/
+(function(){
+  'use strict';
+
+  const D = window.AERO_DATA || {};
+  const $ = function(id){ return document.getElementById(id); };
+  const active = D.active_run || {};
+  const tcfg = active.training_config || {};
+  const pde = active.pde_config || {};
+  const diag = D.diagnostics || {};
+  const probe = diag.probe || {};
+  const slice = diag.residual_slice || {};
+  const lossComp = diag.loss_components || {};
+  const surf = D.surface || {};
+  const thermal = D.thermal || {};
+  const tframes = thermal.frames || [];
+  const sframes = thermal.slice_frames || [];
+  const tMeta = thermal.mesh || {};
+  const manifest = D.manifest || {};
+
+  function isNum(v){ return v !== null && v !== undefined && v !== '' && isFinite(Number(v)); }
+  function nf(v, d){
+    if (!isNum(v)) return '--';
+    return Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+  function ni(v){
+    if (!isNum(v)) return '--';
+    return Math.round(Number(v)).toLocaleString('en-US');
+  }
+  function sci(v, d){
+    if (!isNum(v)) return '--';
+    return Number(v).toExponential(d === undefined ? 4 : d);
+  }
+  function lerp(a, b, f){ return a + (b - a) * f; }
+  function setText(id, value){ const el = $(id); if (el) el.textContent = value; }
+  function esc(value){
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  const runLabel = (active.git_commit || D.build_commit || 'unknown') + ' \u00B7 ' + (tcfg.device || 'cpu') + ' \u00B7 seed ' + (tcfg.seed !== undefined ? tcfg.seed : '--');
+  setText('pillRun', 'active run: ' + runLabel);
+  setText('pillReady', String(active.pinn_temperature_training_ready));
+  setText('railTfinal', nf(pde.t_final, 2) + ' s');
+  setText('railWdata', nf(tcfg.w_data !== undefined ? tcfg.w_data : 0.0, 1));
+  setText('railReady', String(active.pinn_temperature_training_ready));
+  setText('railDevice', String(tcfg.device || '--'));
+  setText('railSeed', String(tcfg.seed !== undefined ? tcfg.seed : '--'));
+  setText('railCommit', active.git_commit || D.build_commit || '--');
+  setText('footerSource', 'embedded snapshot from ' + (D.generated_by || 'build script') + ' \u00B7 repo commit ' + (D.build_commit || '--'));
+
+  function kpi(label, value, sub){
+    return '<div class="kpi"><span class="kpi-label">' + esc(label) + '</span><span class="kpi-value" title="' + esc(value) + '">' + esc(value) + '</span>' + (sub ? '<span class="kpi-sub" title="' + esc(sub) + '">' + esc(sub) + '</span>' : '') + '</div>';
+  }
+  const surfaceT = surf.temperature_k || {};
+  const bestRow = active.best_checkpoint_row || {};
+  const finalLosses = active.final_losses || {};
+  const nonFiniteNan = (isNum(probe.residual_nan_count) ? Number(probe.residual_nan_count) : 0) + (isNum(slice.nonfinite_nan_count) ? Number(slice.nonfinite_nan_count) : 0);
+  const nonFiniteInf = (isNum(probe.residual_inf_count) ? Number(probe.residual_inf_count) : 0) + (isNum(slice.nonfinite_inf_count) ? Number(slice.nonfinite_inf_count) : 0);
+  $('kpiGrid').innerHTML = [
+    kpi('Interior / initial / boundary', ni(tcfg.n_interior) + ' / ' + ni(tcfg.n_initial) + ' / ' + ni(tcfg.n_boundary), 'collocation points'),
+    kpi('Adam steps', ni(active.adam_steps), 'lr ' + (tcfg.adam_lr !== undefined ? tcfg.adam_lr : '--') + ' \u00B7 ' + (tcfg.lr_schedule || 'none')),
+    kpi('L-BFGS iterations', ni(active.lbfgs_iterations_requested), ni(active.lbfgs_closure_calls) + ' closures'),
+    kpi('Best total loss', sci(active.best_total_loss, 3), 'step ' + (bestRow.step !== undefined ? bestRow.step : '--') + ' \u00B7 ' + (bestRow.phase || '--')),
+    kpi('Final total loss', sci(finalLosses.total, 3), 'wall ' + nf(active.wall_time_s, 1) + ' s'),
+    kpi('Probe |r| median', nf(probe.residual_median_k_per_s, 2) + ' K/s', ni(probe.points) + ' box points'),
+    kpi('Probe |r| p99', nf(probe.residual_p99_k_per_s, 2) + ' K/s', '99th percentile'),
+    kpi('Probe |r| max', nf(probe.residual_max_k_per_s, 2) + ' K/s', 'max |r|'),
+    kpi('Slice |r| median / max', nf(slice.median_residual_k_per_s, 2) + ' / ' + nf(slice.max_residual_k_per_s, 2) + ' K/s', 'y = ' + nf(slice.y_m, 4) + ' m'),
+    kpi('Surface T_hat min / max', nf(surfaceT.min, 1) + ' / ' + nf(surfaceT.max, 1) + ' K', 'exported t = ' + nf(surf.time_s, 2) + ' s'),
+    kpi('Probe T_hat min / max', nf(probe.t_min_k, 1) + ' / ' + nf(probe.t_max_k, 1) + ' K', '[' + nf(probe.range_low_k, 1) + ', ' + nf(probe.range_high_k, 3) + '] K'),
+    kpi('Out of range', nf(probe.outside_range_percent, 2) + ' %', ni(probe.outside_range_points) + ' of ' + ni(probe.points)),
+    kpi('Non-finite residuals', 'NaN ' + ni(nonFiniteNan) + ' / Inf ' + ni(nonFiniteInf), 'masked and counted'),
+    kpi('w_data', nf(tcfg.w_data !== undefined ? tcfg.w_data : 0.0, 1), 'data loss inactive'),
+    kpi('Training ready', String(active.pinn_temperature_training_ready), 'pinn_temperature_training_ready')
+  ].join('');
+
+  setText('viewerSource',
+    'Display mesh: procedural HPT blade with fir-tree root, platform, twisted camber airfoil, and tip shroud. Thermal field: exported PINN surface payload (' + ni(tMeta.vertices) + ' real surface vertices, ' + (tframes.length || 0) + ' frames, ' + (thermal.source || 'viewer/public/pinn_surface_heatmap.json') + ') mapped as a smooth bilinear chord x span texture with 100 K isotherm lines. Global scale ' + nf(thermal.global_min_k, 1) + ' to ' + nf(thermal.global_max_k, 1) + ' K. Metrics: outputs/logs/train_summary.json, outputs/logs/diagnostics_summary.json, data/processed/pinn_surface_temperature_summary.json.');
+
+  const state = {
+    view: 'outer', lastView: null, material: 'steel', mesh: false, heatmap: true,
+    autoRotate: false, slice: true, cooling: false, playing: false, colormap: 'magma', contour: true,
+    bladeCount: 24,
+    time: Number(tframes.length ? tframes[tframes.length - 1].time_s : (pde.t_final !== undefined ? pde.t_final : 1.0))
+  };
+  const tStart = Number(tframes.length ? tframes[0].time_s : 0.0);
+  const tEnd = Number(tframes.length ? tframes[tframes.length - 1].time_s : (pde.t_final !== undefined ? pde.t_final : 1.0));
+  const tGlobalMin = Number(thermal.global_min_k);
+  const tGlobalMax = Number(thermal.global_max_k);
+  const chordBins = Number(thermal.chord_bins || 14);
+  const spanBins = Number(thermal.span_bins || 18);
+  const sliceY = isNum(slice.y_m) ? Number(slice.y_m) : 0.3440;
+
+  const CMAPS = {
+    inferno: { label: 'Inferno', legend: '#000004 0%, #57106e 25%, #bc3754 50%, #f98e09 75%, #fcffa4 100%', stops: [[0,[0,0,4]],[0.25,[87,16,110]],[0.5,[188,55,84]],[0.75,[249,142,9]],[1,[252,255,164]]] },
+    magma: { label: 'Magma', legend: '#000004 0%, #51127c 25%, #b73779 50%, #fc8961 75%, #fcfdbf 100%', stops: [[0,[0,0,4]],[0.25,[81,18,124]],[0.5,[183,55,121]],[0.75,[252,137,97]],[1,[252,253,191]]] },
+    viridis: { label: 'Viridis', legend: '#440154 0%, #3b528b 25%, #21918c 50%, #5ec962 75%, #fde725 100%', stops: [[0,[68,1,84]],[0.25,[59,82,139]],[0.5,[33,145,140]],[0.75,[94,201,98]],[1,[253,231,37]]] },
+    turbo: { label: 'Turbo', legend: '#30123b 0%, #4682fb 25%, #1be5b5 50%, #feb11d 75%, #b40426 100%', stops: [[0,[48,18,59]],[0.25,[70,134,251]],[0.5,[27,229,181]],[0.75,[254,177,29]],[1,[180,4,38]]] }
+  };
+  const FINISHES = {
+    steel: { label: 'Steel', color: [0.62, 0.68, 0.76], metalness: 0.94, roughness: 0.30, clearcoat: 0.22, clearcoatRoughness: 0.28 },
+    titanium: { label: 'Titanium', color: [0.78, 0.82, 0.87], metalness: 0.90, roughness: 0.34, clearcoat: 0.26, clearcoatRoughness: 0.26 },
+    chrome: { label: 'Chrome', color: [0.90, 0.93, 0.96], metalness: 0.98, roughness: 0.12, clearcoat: 0.40, clearcoatRoughness: 0.10 },
+    gold: { label: 'Gold', color: [0.93, 0.74, 0.30], metalness: 0.96, roughness: 0.22, clearcoat: 0.30, clearcoatRoughness: 0.20 }
+  };
+  const VIEW_CAMERA = {
+    outer: { theta: 1.02, phi: 1.16, fill: 0.82 },
+    sector: { theta: 0.80, phi: 0.90, fill: 0.94 },
+    annulus: { theta: 0.86, phi: 0.90, fill: 0.78 }
+  };
+  const VIEW_LABELS = { outer: 'Hero Blade', sector: '3-Blade Sector', annulus: 'Multi-Blade Annulus' };
+
+  function bracket(list, timeSec){
+    if (!list.length) return [0, 0, 0];
+    let i0 = 0;
+    while (i0 < list.length - 1 && timeSec > list[i0 + 1].time_s) i0++;
+    const i1 = Math.min(i0 + 1, list.length - 1);
+    const span = list[i1].time_s - list[i0].time_s;
+    const f = span > 1e-9 ? Math.max(0, Math.min(1, (timeSec - list[i0].time_s) / span)) : 0;
+    return [i0, i1, f];
+  }
+  function gridValue(grid, u, v){
+    const gu = Math.max(0, Math.min(1, u)) * (chordBins - 1);
+    const gv = Math.max(0, Math.min(1, v)) * (spanBins - 1);
+    const u0 = Math.floor(gu), v0 = Math.floor(gv);
+    const u1 = Math.min(u0 + 1, chordBins - 1), v1 = Math.min(v0 + 1, spanBins - 1);
+    const fu = gu - u0, fv = gv - v0;
+    const top = grid[v0 * chordBins + u0] * (1 - fu) + grid[v0 * chordBins + u1] * fu;
+    const bot = grid[v1 * chordBins + u0] * (1 - fu) + grid[v1 * chordBins + u1] * fu;
+    return top * (1 - fv) + bot * fv;
+  }
+  function sampleThermal(u, v, timeSec){
+    if (!tframes.length) return (tGlobalMin + tGlobalMax) / 2;
+    const b = bracket(tframes, timeSec);
+    const f = tframes[b[0]], g = tframes[b[1]];
+    const t0 = gridValue(f.grid, u, v), t1 = gridValue(g.grid, u, v);
+    return lerp(t0, t1, b[2]);
+  }
+  function frameStats(timeSec){
+    if (!tframes.length) return { min: tGlobalMin, max: tGlobalMax };
+    const b = bracket(tframes, timeSec);
+    return { min: lerp(tframes[b[0]].min_k, tframes[b[1]].min_k, b[2]), max: lerp(tframes[b[0]].max_k, tframes[b[1]].max_k, b[2]) };
+  }
+  function sliceStats(timeSec){
+    if (!sframes.length) return { min: NaN, max: NaN };
+    const b = bracket(sframes, timeSec);
+    return { min: lerp(sframes[b[0]].min_k, sframes[b[1]].min_k, b[2]), max: lerp(sframes[b[0]].max_k, sframes[b[1]].max_k, b[2]) };
+  }
+  function heatColorSrgb(T){
+    const u = Math.max(0, Math.min(1, (T - tGlobalMin) / Math.max(tGlobalMax - tGlobalMin, 1e-9)));
+    const stops = (CMAPS[state.colormap] || CMAPS.magma).stops;
+    for (let k = 0; k < stops.length - 1; k++){
+      const t0 = stops[k][0], c0 = stops[k][1], t1 = stops[k + 1][0], c1 = stops[k + 1][1];
+      if (u <= t1){
+        const f = (u - t0) / Math.max(t1 - t0, 1e-9);
+        return [(c0[0] + (c1[0] - c0[0]) * f) / 255, (c0[1] + (c1[1] - c0[1]) * f) / 255, (c0[2] + (c1[2] - c0[2]) * f) / 255];
+      }
+    }
+    const last = stops[stops.length - 1][1];
+    return [last[0] / 255, last[1] / 255, last[2] / 255];
+  }
+
+  function createAirfoilLoop(pointCount, thicknessRatio, camberAmt){
+    const half = Math.floor(pointCount / 2);
+    const upper = [], lower = [];
+    const m = camberAmt, p = 0.42, t = thicknessRatio;
+    for (let i = 0; i <= half; i++){
+      const beta = Math.PI * i / half;
+      const x = 0.5 * (1 - Math.cos(beta));
+      let yc, dyc;
+      if (x < p){
+        yc = (m / (p * p)) * (2 * p * x - x * x);
+        dyc = (m / (p * p)) * (2 * p - 2 * x);
+      } else {
+        yc = (m / ((1 - p) * (1 - p))) * ((1 - 2 * p) + 2 * p * x - x * x);
+        dyc = (m / ((1 - p) * (1 - p))) * (2 * p - 2 * x);
+      }
+      const yt = 5 * t * (0.2969 * Math.sqrt(Math.max(x, 0)) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x);
+      const th = Math.atan(dyc);
+      upper.push({ x: x - yt * Math.sin(th), y: yc + yt * Math.cos(th) });
+      lower.push({ x: x + yt * Math.sin(th), y: yc - yt * Math.cos(th) });
+    }
+    const loop = [];
+    for (let i = 0; i <= half; i++) loop.push(upper[i]);
+    for (let i = half - 1; i >= 1; i--) loop.push(lower[i]);
+    return loop;
+  }
+
+  function buildBladeAssemblyGeometries(){
+    const M = 96, S = 48;
+    const loop = createAirfoilLoop(M, 0.105, 0.062);
+    const nLoop = loop.length;
+    let cx = 0, cy = 0;
+    for (let i = 0; i < nLoop; i++){ cx += loop[i].x; cy += loop[i].y; }
+    cx /= nLoop; cy /= nLoop;
+    const span = 1.52, baseChord = 0.96, tipChord = 0.62, maxTwist = 0.5;
+
+    function sectionPoints(frac, chordOverride, twistOverride){
+      const chord = chordOverride !== undefined ? chordOverride : baseChord + (tipChord - baseChord) * frac;
+      const twist = twistOverride !== undefined ? twistOverride : maxTwist * frac * frac * (3 - 2 * frac);
+      const pts = [];
+      for (let i = 0; i < nLoop; i++){
+        const u = loop[i].x;
+        const teRaw = Math.max(0, Math.min(1, (u - 0.86) / 0.14));
+        const te = teRaw * teRaw * (3 - 2 * teRaw);
+        const lx = (loop[i].x - cx - 0.034 * te) * chord;
+        const ly = (loop[i].y - cy) * chord * (1 - 0.3 * te);
+        pts.push({ x: lx * Math.cos(twist) - ly * Math.sin(twist), y: lx * Math.sin(twist) + ly * Math.cos(twist), u: u });
+      }
+      return pts;
+    }
+
+    const positions = [], uvArr = [], uArr = [], vArr = [], indices = [];
+    for (let s = 0; s <= S; s++){
+      const frac = s / S;
+      const pts = sectionPoints(frac);
+      const z = frac * span;
+      for (let i = 0; i < nLoop; i++){
+        positions.push(pts[i].x, pts[i].y, z);
+        uvArr.push(pts[i].u, frac);
+        uArr.push(pts[i].u);
+        vArr.push(frac);
+      }
+    }
+    for (let s = 0; s < S; s++){
+      for (let i = 0; i < nLoop; i++){
+        const a = s * nLoop + i;
+        const b = s * nLoop + ((i + 1) % nLoop);
+        const c = (s + 1) * nLoop + i;
+        const d = (s + 1) * nLoop + ((i + 1) % nLoop);
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    function addCap(stationIndex, frac, flip){
+      const z = frac * span;
+      const centerIndex = positions.length / 3;
+      positions.push(0, 0, z);
+      uvArr.push(0.5, frac);
+      uArr.push(0.5);
+      vArr.push(frac);
+      for (let i = 0; i < nLoop; i++){
+        const a = stationIndex * nLoop + i;
+        const b = stationIndex * nLoop + ((i + 1) % nLoop);
+        if (flip) indices.push(centerIndex, b, a);
+        else indices.push(centerIndex, a, b);
+      }
+    }
+    addCap(0, 0, true);
+    addCap(S, 1, false);
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+    const normals = geometry.attributes.normal;
+
+    function plateGeometry(points, scale, depth, bevel){
+      const shape = new THREE.Shape();
+      for (let i = 0; i < points.length; i++){
+        const px = points[i].x * scale;
+        const py = points[i].y * scale;
+        if (i === 0) shape.moveTo(px, py);
+        else shape.lineTo(px, py);
+      }
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: depth, steps: 1, curveSegments: 4, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2 });
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    const basePts = sectionPoints(0, baseChord * 1.24, 0);
+    const platformGeo = plateGeometry(basePts, 1.0, 0.085, 0.01);
+    const filletGeo = plateGeometry(sectionPoints(0, baseChord * 1.14, 0), 1.0, 0.035, 0.006);
+    const tipPts = sectionPoints(1, tipChord * 1.14, maxTwist);
+    const shroudGeo = plateGeometry(tipPts, 1.0, 0.05, 0.008);
+    const undersideGeo = plateGeometry(tipPts, 1.0, 0.012, 0.004);
+    const squealerGeo = plateGeometry(tipPts, 0.9, 0.04, 0.006);
+
+    const rootShape = new THREE.Shape();
+    const rightSide = [
+      [0.118, 0.0], [0.118, 0.045], [0.088, 0.06], [0.088, 0.11], [0.138, 0.125], [0.138, 0.175],
+      [0.072, 0.19], [0.072, 0.235], [0.122, 0.25], [0.122, 0.295], [0.062, 0.31], [0.062, 0.35],
+      [0.102, 0.365], [0.102, 0.405], [0.056, 0.42], [0.056, 0.46]
+    ];
+    const rootProfile = [];
+    for (let i = 0; i < rightSide.length; i++) rootProfile.push(rightSide[i]);
+    for (let i = rightSide.length - 1; i >= 0; i--) rootProfile.push([-rightSide[i][0], rightSide[i][1]]);
+    rootProfile.forEach(function(pt, i){
+      if (i === 0) rootShape.moveTo(pt[0], pt[1]);
+      else rootShape.lineTo(pt[0], pt[1]);
+    });
+    rootShape.closePath();
+    const rootGeo = new THREE.ExtrudeGeometry(rootShape, { depth: 0.16, steps: 1, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 });
+    rootGeo.translate(0, 0, -0.08);
+    rootGeo.rotateX(-Math.PI / 2);
+    rootGeo.computeVertexNormals();
+
+    const holePositions = [], holeNormals = [];
+    for (let k = 0; k < 14; k++){
+      const frac = 0.08 + 0.85 * (k / 13);
+      const s = Math.round(frac * S);
+      const leIdx = [], psIdx = [];
+      for (let i = 0; i < nLoop; i++){
+        const idx = s * nLoop + i;
+        if (uArr[idx] < 0.05 && leIdx.length < 4) leIdx.push(idx);
+        if (uArr[idx] > 0.52 && uArr[idx] < 0.68 && psIdx.length < 2) psIdx.push(idx);
+      }
+      leIdx.concat(psIdx).forEach(function(idx){
+        const nx = normals.getX(idx), ny = normals.getY(idx), nz = normals.getZ(idx);
+        holePositions.push(positions[idx * 3] + nx * 0.008, positions[idx * 3 + 1] + ny * 0.008, positions[idx * 3 + 2] + nz * 0.008);
+        holeNormals.push(nx, ny, nz);
+      });
+    }
+
+    return {
+      geometry: geometry, platformGeo: platformGeo, filletGeo: filletGeo, shroudGeo: shroudGeo,
+      undersideGeo: undersideGeo, squealerGeo: squealerGeo, rootGeo: rootGeo,
+      holePositions: holePositions, holeNormals: holeNormals,
+      span: span, baseChord: baseChord, tipChord: tipChord, uArr: uArr, vArr: vArr,
+      vertexCount: positions.length / 3
+    };
+  }
+
+  const HEAT_VERT = [
+    'varying vec2 vUv;',
+    'varying vec3 vNormalW;',
+    'varying vec3 vWorld;',
+    'varying vec3 vViewDir;',
+    'void main(){',
+    '  vUv = uv;',
+    '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+    '  vWorld = wp.xyz;',
+    '  vNormalW = normalize(mat3(modelMatrix) * normal);',
+    '  vViewDir = normalize(cameraPosition - wp.xyz);',
+    '  gl_Position = projectionMatrix * viewMatrix * wp;',
+    '}'
+  ].join('\n');
+
+  const HEAT_FRAG = [
+    'uniform sampler2D texA;',
+    'uniform sampler2D texB;',
+    'uniform sampler2D lut;',
+    'uniform float uBlend;',
+    'uniform vec2 uRange;',
+    'uniform float uContour;',
+    'uniform float uSlice;',
+    'uniform vec3 uKeyDir;',
+    'uniform vec3 uFillDir;',
+    'uniform vec3 uRimDir;',
+    'varying vec2 vUv;',
+    'varying vec3 vNormalW;',
+    'varying vec3 vWorld;',
+    'varying vec3 vViewDir;',
+    'void main(){',
+    '  if (uSlice > 0.5 && vWorld.z > 0.0) discard;',
+    '  vec2 uv = clamp(vUv, 0.0, 1.0);',
+    '  float n = mix(texture2D(texA, uv).r, texture2D(texB, uv).r, uBlend);',
+    '  float T = mix(uRange.x, uRange.y, n);',
+    '  vec3 base = texture2D(lut, vec2(clamp(n, 0.0, 1.0), 0.5)).rgb;',
+    '  vec3 N = normalize(vNormalW);',
+    '  if (!gl_FrontFacing) N = -N;',
+    '  vec3 Kd = normalize(uKeyDir);',
+    '  vec3 Fd = normalize(uFillDir);',
+    '  vec3 V = normalize(vViewDir);',
+    '  float key = max(dot(N, Kd), 0.0);',
+    '  float fill = max(dot(N, Fd), 0.0);',
+    '  float fres = pow(1.0 - max(dot(N, V), 0.0), 2.6);',
+    '  float rim = fres * max(dot(N, normalize(uRimDir)) + 0.4, 0.0);',
+    '  float rootAO = smoothstep(0.0, 0.10, uv.y);',
+    '  float tipAO = 1.0 - smoothstep(0.94, 1.0, uv.y);',
+    '  float teAO = smoothstep(0.90, 1.0, uv.x);',
+    '  float ao = (0.58 + 0.42 * rootAO) * (0.82 + 0.18 * tipAO) * (1.0 - 0.14 * teAO);',
+    '  float grain = fract(sin(dot(floor(uv * vec2(190.0, 26.0)), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;',
+    '  vec3 col = base * (0.70 + 0.26 * key + 0.09 * fill) * ao;',
+    '  col *= 1.0 + grain * 0.05;',
+    '  vec3 H = normalize(Kd + V);',
+    '  float spec = pow(max(dot(N, H), 0.0), 64.0);',
+    '  float le = 1.0 - smoothstep(0.0, 0.045, uv.x);',
+    '  col += vec3(1.0, 0.93, 0.82) * spec * (0.15 + 0.40 * le);',
+    '  col += vec3(1.0, 0.86, 0.66) * rim * (0.07 + 0.10 * le);',
+    '  float c = T / 100.0;',
+    '  float d = abs(fract(c - 0.5) - 0.5) / max(fwidth(c), 1e-5);',
+    '  float line = 1.0 - smoothstep(0.0, 1.1, d);',
+    '  col = mix(col, col * 0.62 + vec3(0.015, 0.025, 0.04), line * 0.34 * uContour);',
+    '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',
+    '}'
+  ].join('\n');
+
+  let viewer = null;
+
+  function initViewer(){
+    const canvas = $('c');
+    if (!canvas || !window.THREE) return;
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.localClippingEnabled = true;
+
+    const scene = new THREE.Scene();
+    scene.background = null;
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x05090f);
+    function envPanel(color, gain, pos, size){
+      const mat = new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide });
+      mat.color.multiplyScalar(gain);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(size[0], size[1]), mat);
+      m.position.set(pos[0], pos[1], pos[2]);
+      m.lookAt(0, 0, 0);
+      envScene.add(m);
+    }
+    envPanel(0x9fc4ff, 1.0, [6, 7, 4], [10, 10]);
+    envPanel(0x3b6fb5, 0.5, [-8, 2, 3], [10, 8]);
+    envPanel(0xffc48a, 0.9, [0, 4, -9], [9, 6]);
+    envPanel(0x1b2a40, 0.35, [0, -8, 0], [16, 16]);
+    const envRT = pmrem.fromScene(envScene, 0.03);
+    scene.environment = envRT.texture;
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 500);
+    const orbit = { theta: VIEW_CAMERA.outer.theta, phi: VIEW_CAMERA.outer.phi, r: 6.0, target: new THREE.Vector3(0, 0, 0) };
+    let autoFit = true;
+    function updateCamera(){
+      camera.position.x = orbit.target.x + orbit.r * Math.sin(orbit.theta) * Math.cos(orbit.phi);
+      camera.position.y = orbit.target.y + orbit.r * Math.cos(orbit.theta);
+      camera.position.z = orbit.target.z + orbit.r * Math.sin(orbit.theta) * Math.sin(orbit.phi);
+      camera.lookAt(orbit.target);
+    }
+    updateCamera();
+
+    const keyLight = new THREE.DirectionalLight(0xdbe8ff, 1.25); keyLight.position.set(5, 8, 6); scene.add(keyLight);
+    const fillLight = new THREE.DirectionalLight(0x7fb2ff, 0.55); fillLight.position.set(-7, 2.5, 4); scene.add(fillLight);
+    const rimLight = new THREE.DirectionalLight(0xffcf9c, 1.1); rimLight.position.set(-3, 4.5, -8); scene.add(rimLight);
+    scene.add(new THREE.HemisphereLight(0xa8c8ff, 0x0a1018, 0.4));
+
+    const turbineGroup = new THREE.Group();
+    scene.add(turbineGroup);
+    const stageEnv = new THREE.Group();
+    scene.add(stageEnv);
+
+    const blob = buildBladeAssemblyGeometries();
+    const bladeGeo = blob.geometry;
+    const sharedGeo = new Set([bladeGeo, blob.platformGeo, blob.filletGeo, blob.rootGeo, blob.shroudGeo, blob.undersideGeo, blob.squealerGeo]);
+
+    const grainCanvas = document.createElement('canvas');
+    grainCanvas.width = 64; grainCanvas.height = 64;
+    const gctx = grainCanvas.getContext('2d');
+    const gimg = gctx.createImageData(64, 64);
+    let grainSeed = 1234567;
+    function rnd(){ grainSeed = (grainSeed * 1664525 + 1013904223) >>> 0; return grainSeed / 4294967296; }
+    for (let i = 0; i < 64 * 64; i++){
+      const v = 205 + Math.round(rnd() * 50);
+      gimg.data[i * 4] = v; gimg.data[i * 4 + 1] = v; gimg.data[i * 4 + 2] = v; gimg.data[i * 4 + 3] = 255;
+    }
+    gctx.putImageData(gimg, 0, 0);
+    const grainTex = new THREE.CanvasTexture(grainCanvas);
+    grainTex.wrapS = THREE.RepeatWrapping; grainTex.wrapT = THREE.RepeatWrapping;
+    grainTex.repeat.set(5, 5);
+
+    const brushCanvas = document.createElement('canvas');
+    brushCanvas.width = 128; brushCanvas.height = 256;
+    const bctx = brushCanvas.getContext('2d');
+    const bimg = bctx.createImageData(128, 256);
+    for (let y = 0; y < 256; y++){
+      let row = 198 + Math.round((rnd() - 0.5) * 56);
+      for (let x = 0; x < 128; x++){
+        if (x === 0 || rnd() < 0.14) row = Math.max(138, Math.min(255, row + Math.round((rnd() - 0.5) * 44)));
+        const i = (y * 128 + x) * 4;
+        bimg.data[i] = row; bimg.data[i + 1] = row; bimg.data[i + 2] = row; bimg.data[i + 3] = 255;
+      }
+    }
+    bctx.putImageData(bimg, 0, 0);
+    const brushTex = new THREE.CanvasTexture(brushCanvas);
+    brushTex.wrapS = THREE.RepeatWrapping; brushTex.wrapT = THREE.RepeatWrapping;
+    brushTex.repeat.set(3, 9);
+
+    const shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width = 256; shadowCanvas.height = 256;
+    const sctx = shadowCanvas.getContext('2d');
+    const sgrad = sctx.createRadialGradient(128, 128, 6, 128, 128, 128);
+    sgrad.addColorStop(0, 'rgba(0,0,0,0.78)');
+    sgrad.addColorStop(0.42, 'rgba(0,0,0,0.36)');
+    sgrad.addColorStop(1, 'rgba(0,0,0,0)');
+    sctx.fillStyle = sgrad;
+    sctx.fillRect(0, 0, 256, 256);
+    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+
+    const lutData = new Uint8Array(256 * 4);
+    const lutTex = new THREE.DataTexture(lutData, 256, 1, THREE.RGBAFormat);
+    lutTex.magFilter = THREE.LinearFilter;
+    lutTex.minFilter = THREE.LinearFilter;
+    lutTex.wrapS = THREE.ClampToEdgeWrapping;
+    lutTex.wrapT = THREE.ClampToEdgeWrapping;
+    function refreshLut(){
+      const stops = (CMAPS[state.colormap] || CMAPS.magma).stops;
+      for (let i = 0; i < 256; i++){
+        const u = i / 255;
+        let col = stops[stops.length - 1][1];
+        for (let k = 0; k < stops.length - 1; k++){
+          if (u <= stops[k + 1][0]){
+            const f = (u - stops[k][0]) / Math.max(stops[k + 1][0] - stops[k][0], 1e-9);
+            col = [
+              stops[k][1][0] + (stops[k + 1][1][0] - stops[k][1][0]) * f,
+              stops[k][1][1] + (stops[k + 1][1][1] - stops[k][1][1]) * f,
+              stops[k][1][2] + (stops[k + 1][1][2] - stops[k][1][2]) * f
+            ];
+            break;
+          }
+        }
+        lutData[i * 4] = Math.round(col[0]);
+        lutData[i * 4 + 1] = Math.round(col[1]);
+        lutData[i * 4 + 2] = Math.round(col[2]);
+        lutData[i * 4 + 3] = 255;
+      }
+      lutTex.needsUpdate = true;
+    }
+    refreshLut();
+
+    const useHalf = !!renderer.capabilities.isWebGL2;
+    function gridTexture(grid){
+      const w = chordBins, h = spanBins;
+      const range = Math.max(tGlobalMax - tGlobalMin, 1e-9);
+      let tex;
+      if (useHalf){
+        const data = new Uint16Array(w * h * 4);
+        for (let i = 0; i < w * h; i++){
+          const raw = grid && grid.length ? grid[i] : (tGlobalMin + tGlobalMax) * 0.5;
+          const n = Math.max(0, Math.min(1, (raw - tGlobalMin) / range));
+          data[i * 4] = THREE.DataUtils.toHalfFloat(n);
+          data[i * 4 + 1] = THREE.DataUtils.toHalfFloat(1);
+          data[i * 4 + 2] = THREE.DataUtils.toHalfFloat(0);
+          data[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+        }
+        tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+      } else {
+        const data = new Uint8Array(w * h * 4);
+        for (let i = 0; i < w * h; i++){
+          const raw = grid && grid.length ? grid[i] : (tGlobalMin + tGlobalMax) * 0.5;
+          data[i * 4] = Math.round(255 * Math.max(0, Math.min(1, (raw - tGlobalMin) / range)));
+          data[i * 4 + 3] = 255;
+        }
+        tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+      }
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearFilter;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const frameTextures = tframes.map(function(fr){ return gridTexture(fr.grid); });
+    if (!frameTextures.length) frameTextures.push(gridTexture(null));
+
+    const heatUniforms = {
+      texA: { value: frameTextures[0] },
+      texB: { value: frameTextures[0] },
+      lut: { value: lutTex },
+      uBlend: { value: 0 },
+      uRange: { value: new THREE.Vector2(tGlobalMin, tGlobalMax) },
+      uContour: { value: state.contour ? 1 : 0 },
+      uSlice: { value: 1 },
+      uKeyDir: { value: new THREE.Vector3(5, 8, 6).normalize() },
+      uFillDir: { value: new THREE.Vector3(-7, 2.5, 4).normalize() },
+      uRimDir: { value: new THREE.Vector3(-3, 4.5, -8).normalize() }
+    };
+    const heatMat = new THREE.ShaderMaterial({
+      uniforms: heatUniforms,
+      vertexShader: HEAT_VERT,
+      fragmentShader: HEAT_FRAG,
+      side: THREE.DoubleSide,
+      extensions: { derivatives: true }
+    });
+
+    const bladeMetalMat = new THREE.MeshPhysicalMaterial({ color: 0xb8c2d0, metalness: 0.94, roughness: 0.30, roughnessMap: brushTex, clearcoat: 0.25, clearcoatRoughness: 0.25, envMapIntensity: 1.15, side: THREE.DoubleSide });
+    const drumMat = new THREE.MeshPhysicalMaterial({ color: 0x141b24, metalness: 0.86, roughness: 0.45, roughnessMap: grainTex, clearcoat: 0.12, clearcoatRoughness: 0.42, envMapIntensity: 0.38, side: THREE.DoubleSide });
+    const nickelMat = new THREE.MeshPhysicalMaterial({ color: 0x4a5666, metalness: 0.95, roughness: 0.32, roughnessMap: brushTex, clearcoat: 0.2, clearcoatRoughness: 0.26, envMapIntensity: 0.7, side: THREE.DoubleSide });
+    const cavityMat = new THREE.MeshPhysicalMaterial({ color: 0x05080d, metalness: 0.15, roughness: 0.9, envMapIntensity: 0.2, side: THREE.DoubleSide });
+    const casingMat = new THREE.MeshPhysicalMaterial({ color: 0x141b24, metalness: 0.86, roughness: 0.44, roughnessMap: grainTex, clearcoat: 0.12, clearcoatRoughness: 0.38, envMapIntensity: 0.38, side: THREE.DoubleSide });
+    const grooveMat = new THREE.MeshPhysicalMaterial({ color: 0x0e141e, metalness: 0.7, roughness: 0.55, side: THREE.DoubleSide });
+    const holeMat = new THREE.MeshStandardMaterial({ color: 0x081018, metalness: 0.4, roughness: 0.5, emissive: 0x2a8fd0, emissiveIntensity: 0.55, side: THREE.DoubleSide });
+    const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.78 });
+    const metalMats = [bladeMetalMat, drumMat, nickelMat, cavityMat, casingMat, grooveMat, holeMat];
+    const keepMats = new Set(metalMats.concat([heatMat, shadowMat]));
+
+    const clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    function setClip(planes){
+      metalMats.forEach(function(m){
+        const had = !!(m.clippingPlanes && m.clippingPlanes.length);
+        const want = !!(planes && planes.length);
+        m.clippingPlanes = planes;
+        if (had !== want) m.needsUpdate = true;
+      });
+    }
+
+    function applyFinish(){
+      const def = FINISHES[state.material] || FINISHES.steel;
+      bladeMetalMat.color.setRGB(def.color[0], def.color[1], def.color[2]).convertSRGBToLinear();
+      bladeMetalMat.metalness = def.metalness;
+      bladeMetalMat.roughness = def.roughness;
+      bladeMetalMat.clearcoat = def.clearcoat;
+      bladeMetalMat.clearcoatRoughness = def.clearcoatRoughness;
+    }
+
+    function makeHoleInstance(){
+      const count = blob.holePositions.length / 3;
+      if (!count) return null;
+      const inst = new THREE.InstancedMesh(new THREE.CircleGeometry(0.012, 10), holeMat, count);
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < count; i++){
+        dummy.position.set(blob.holePositions[i * 3], blob.holePositions[i * 3 + 1], blob.holePositions[i * 3 + 2]);
+        dummy.lookAt(
+          blob.holePositions[i * 3] + blob.holeNormals[i * 3],
+          blob.holePositions[i * 3 + 1] + blob.holeNormals[i * 3 + 1],
+          blob.holePositions[i * 3 + 2] + blob.holeNormals[i * 3 + 2]
+        );
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      return inst;
+    }
+
+    function updateThermal(timeSec){
+      const b = bracket(tframes, timeSec);
+      heatUniforms.texA.value = frameTextures[b[0]] || frameTextures[0];
+      heatUniforms.texB.value = frameTextures[b[1]] || frameTextures[0];
+      heatUniforms.uBlend.value = b[2];
+    }
+
+    function createBladeAssembly(withCooling){
+      const group = new THREE.Group();
+      const mesh = new THREE.Mesh(bladeGeo, state.heatmap ? heatMat : bladeMetalMat);
+      group.add(mesh);
+      const platform = new THREE.Mesh(blob.platformGeo, nickelMat);
+      platform.position.z = -0.1;
+      group.add(platform);
+      const fillet = new THREE.Mesh(blob.filletGeo, cavityMat);
+      fillet.position.z = -0.03;
+      group.add(fillet);
+      const root = new THREE.Mesh(blob.rootGeo, drumMat);
+      root.position.z = -0.1;
+      group.add(root);
+      const shroud = new THREE.Mesh(blob.shroudGeo, nickelMat);
+      shroud.position.z = blob.span;
+      group.add(shroud);
+      const underside = new THREE.Mesh(blob.undersideGeo, cavityMat);
+      underside.position.z = blob.span - 0.014;
+      group.add(underside);
+      const squealer = new THREE.Mesh(blob.squealerGeo, drumMat);
+      squealer.position.z = blob.span + 0.05;
+      group.add(squealer);
+      if (withCooling && state.cooling){
+        const holes = makeHoleInstance();
+        if (holes) group.add(holes);
+      }
+      return group;
+    }
+
+    function latheGeometry(points, segments, phiStart, phiLength){
+      const v2 = points.map(function(p){ return new THREE.Vector2(p[0], p[1]); });
+      const geo = phiStart !== undefined
+        ? new THREE.LatheGeometry(v2, segments || 96, phiStart, phiLength)
+        : new THREE.LatheGeometry(v2, segments || 96);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function ringInstances(geo, mat, count, radius, y, radial){
+      const inst = new THREE.InstancedMesh(geo, mat, count);
+      const dummy = new THREE.Object3D();
+      const axisY = new THREE.Vector3(0, 1, 0);
+      for (let i = 0; i < count; i++){
+        const a = (i / count) * Math.PI * 2;
+        const dx = Math.cos(a), dz = Math.sin(a);
+        dummy.position.set(dx * radius, y, dz * radius);
+        if (radial){
+          dummy.quaternion.setFromUnitVectors(axisY, new THREE.Vector3(dx, 0, dz));
+        } else {
+          dummy.quaternion.identity();
+        }
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      return inst;
+    }
+
+    function arcCapGeometry(profile, phi, thick){
+      const shape = new THREE.Shape();
+      for (let i = 0; i < profile.length; i++){
+        if (i === 0) shape.moveTo(profile[i][0], profile[i][1]);
+        else shape.lineTo(profile[i][0], profile[i][1]);
+      }
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: thick, steps: 1, bevelEnabled: false });
+      geo.translate(0, 0, -thick / 2);
+      geo.rotateY(phi - Math.PI / 2);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function arcRingInstances(geo, mat, count, radius, y, phiStart, phiLength){
+      const inst = new THREE.InstancedMesh(geo, mat, count);
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < count; i++){
+        const a = phiStart + phiLength * ((i + 0.5) / count);
+        dummy.position.set(Math.sin(a) * radius, y, Math.cos(a) * radius);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      return inst;
+    }
+
+    function buildSectorStage(){
+      const stage = new THREE.Group();
+      const R = 1.78;
+      const pitch = 2 * Math.PI / 16;
+      const phiStart = 0.67 - pitch * 1.75;
+      const phiLength = pitch * 3.5;
+      const prof = [
+        [R * 0.60, -0.24], [R * 1.00, -0.24], [R * 1.00, -0.21], [R * 1.04, -0.21],
+        [R * 1.04, -0.16], [R * 0.99, -0.145], [R * 0.99, -0.055], [R * 0.95, -0.04],
+        [R * 0.95, 0.04], [R * 0.99, 0.055], [R * 0.99, 0.145], [R * 1.04, 0.16],
+        [R * 1.04, 0.21], [R * 1.00, 0.225], [R * 0.86, 0.21], [R * 0.86, 0.135], [R * 0.62, 0.10]
+      ];
+      const hub = new THREE.Mesh(latheGeometry(prof, 40, phiStart, phiLength), drumMat);
+      stage.add(hub);
+      stage.add(new THREE.Mesh(arcCapGeometry(prof, phiStart, 0.03), drumMat));
+      stage.add(new THREE.Mesh(arcCapGeometry(prof, phiStart + phiLength, 0.03), drumMat));
+      const ri = 3.02, ro = 3.13;
+      const casingProf = [
+        [ri + 0.03, -0.17], [ro, -0.17], [ro, -0.14], [ro + 0.03, -0.13], [ro + 0.03, -0.09],
+        [ro, -0.08], [ro, -0.045], [ro + 0.025, -0.035], [ro + 0.025, 0.035], [ro, 0.045],
+        [ro, 0.08], [ro + 0.03, 0.09], [ro + 0.03, 0.13], [ro, 0.14], [ro, 0.17],
+        [ri + 0.03, 0.17], [ri, 0.145], [ri, 0.09], [ri + 0.012, 0.075], [ri + 0.012, -0.075],
+        [ri, -0.09], [ri, -0.145], [ri + 0.03, -0.17]
+      ];
+      const casing = new THREE.Mesh(latheGeometry(casingProf, 90, phiStart, phiLength), casingMat);
+      stage.add(casing);
+      stage.add(new THREE.Mesh(arcCapGeometry(casingProf, phiStart, 0.03), casingMat));
+      stage.add(new THREE.Mesh(arcCapGeometry(casingProf, phiStart + phiLength, 0.03), casingMat));
+      const boltGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.03, 10);
+      stage.add(arcRingInstances(boltGeo, nickelMat, 18, ro + 0.006, 0.152, phiStart, phiLength));
+      stage.add(arcRingInstances(boltGeo, nickelMat, 18, ro + 0.006, -0.152, phiStart, phiLength));
+      const portGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.026, 10);
+      stage.add(arcRingInstances(portGeo, grooveMat, 20, R * 1.045, 0.0, phiStart, phiLength));
+      return stage;
+    }
+
+    function buildStage(){
+      const stage = new THREE.Group();
+      const R = 1.78;
+      const prof = [
+        [R * 0.60, -0.24], [R * 1.00, -0.24], [R * 1.00, -0.21], [R * 1.04, -0.21],
+        [R * 1.04, -0.16], [R * 0.99, -0.145], [R * 0.99, -0.055], [R * 0.95, -0.04],
+        [R * 0.95, 0.04], [R * 0.99, 0.055], [R * 0.99, 0.145], [R * 1.04, 0.16],
+        [R * 1.04, 0.21], [R * 1.00, 0.225], [R * 0.86, 0.21], [R * 0.86, 0.135], [R * 0.62, 0.10]
+      ];
+      const drum = new THREE.Mesh(latheGeometry(prof, 96), drumMat);
+      stage.add(drum);
+      const recess = new THREE.Mesh(new THREE.CircleGeometry(R * 0.86, 72), cavityMat);
+      recess.rotation.x = -Math.PI / 2;
+      recess.position.y = 0.212;
+      stage.add(recess);
+      const bore = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.34, R * 0.3, 0.5, 64), cavityMat);
+      bore.position.y = -0.005;
+      stage.add(bore);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.52, R * 0.52, 0.03, 64), drumMat);
+      cap.position.y = 0.214;
+      stage.add(cap);
+      const boltGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.03, 10);
+      stage.add(ringInstances(boltGeo, nickelMat, 48, R * 1.0, 0.238, false));
+      const portGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.026, 10);
+      stage.add(ringInstances(portGeo, grooveMat, 72, R * 0.99, -0.10, true));
+      stage.add(ringInstances(portGeo, grooveMat, 72, R * 0.99, 0.10, true));
+      [-0.075, 0.0, 0.075].forEach(function(dy){
+        const groove = new THREE.Mesh(new THREE.TorusGeometry(R * 0.955, 0.012, 8, 96), grooveMat);
+        groove.rotation.x = Math.PI / 2;
+        groove.position.y = dy;
+        stage.add(groove);
+      });
+      const ri = 3.02, ro = 3.13;
+      const casingProf = [
+        [ri + 0.03, -0.16], [ro, -0.16], [ro, -0.13], [ro + 0.025, -0.12], [ro + 0.025, -0.085],
+        [ro, -0.075], [ro, -0.04], [ro + 0.02, -0.03], [ro + 0.02, 0.03], [ro, 0.04],
+        [ro, 0.075], [ro + 0.025, 0.085], [ro + 0.025, 0.12], [ro, 0.13], [ro, 0.16],
+        [ri + 0.03, 0.16], [ri, 0.135], [ri, 0.085], [ri + 0.01, 0.07], [ri + 0.01, -0.07],
+        [ri, -0.085], [ri, -0.135], [ri + 0.03, -0.16]
+      ];
+      const casing = new THREE.Mesh(latheGeometry(casingProf, 128), casingMat);
+      stage.add(casing);
+      const caseBoltGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.03, 10);
+      stage.add(ringInstances(caseBoltGeo, nickelMat, 64, ro + 0.004, 0.142, false));
+      stage.add(ringInstances(caseBoltGeo, nickelMat, 64, ro + 0.004, -0.142, false));
+      return stage;
+    }
+
+    function clearGroup(){
+      while (turbineGroup.children.length){
+        const child = turbineGroup.children[0];
+        turbineGroup.remove(child);
+        child.traverse(function(obj){
+          if (obj.geometry && !sharedGeo.has(obj.geometry)) obj.geometry.dispose();
+        });
+      }
+      while (stageEnv.children.length){
+        const child = stageEnv.children[0];
+        stageEnv.remove(child);
+        if (child.geometry) child.geometry.dispose();
+      }
+    }
+
+    function updateShadow(box){
+      if (box.isEmpty()) return;
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const y = box.min.y - 0.02;
+      const foot = Math.max(size.x, size.z);
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(foot * 1.12, foot * 1.12), shadowMat);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.set(center.x, y, center.z);
+      stageEnv.add(shadow);
+    }
+
+    function fitCamera(){
+      const cam = VIEW_CAMERA[state.view] || VIEW_CAMERA.outer;
+      turbineGroup.updateMatrixWorld(true);
+      const pts = [];
+      const v = new THREE.Vector3();
+      const box = new THREE.Box3();
+      turbineGroup.traverse(function(obj){
+        if (!obj.isMesh || obj.isInstancedMesh) return;
+        const pos = obj.geometry && obj.geometry.attributes && obj.geometry.attributes.position;
+        if (!pos) return;
+        const step = Math.max(1, Math.floor(pos.count / 700));
+        for (let i = 0; i < pos.count; i += step){
+          v.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+          pts.push(v.x, v.y, v.z);
+          box.expandByPoint(v);
+        }
+      });
+      if (!pts.length) return;
+      const center = box.getCenter(new THREE.Vector3());
+      orbit.target.copy(center);
+      orbit.theta = cam.theta;
+      orbit.phi = cam.phi;
+      orbit.r = 10;
+      updateCamera();
+      camera.updateMatrixWorld();
+      const e = camera.matrixWorld.elements;
+      const right = new THREE.Vector3(e[0], e[1], e[2]);
+      const up = new THREE.Vector3(e[4], e[5], e[6]);
+      const toward = new THREE.Vector3(e[8], e[9], e[10]);
+      const tanV = Math.tan(camera.fov * Math.PI / 360);
+      const tanH = tanV * camera.aspect;
+      const fill = Math.min(0.96, Math.max(0.3, cam.fill));
+      let dist = 0;
+      for (let i = 0; i < pts.length; i += 3){
+        const dx = pts[i] - center.x, dy = pts[i + 1] - center.y, dz = pts[i + 2] - center.z;
+        const xr = Math.abs(dx * right.x + dy * right.y + dz * right.z);
+        const yu = Math.abs(dx * up.x + dy * up.y + dz * up.z);
+        const zf = dx * toward.x + dy * toward.y + dz * toward.z;
+        const need = zf + Math.max(xr / (tanH * fill), yu / (tanV * fill));
+        if (need > dist) dist = need;
+      }
+      orbit.r = Math.max(dist, 1.0);
+      updateCamera();
+    }
+
+    function buildScene(){
+      clearGroup();
+      setText('viewChip', VIEW_LABELS[state.view] || 'Hero Blade');
+      setText('sliceChip', state.view === 'outer' ? ('Slice plane y = ' + nf(sliceY, 4) + ' m' + (state.slice ? '' : ' (OFF)')) : ('Slice plane ' + (state.slice ? 'ON' : 'OFF') + ' \u00B7 y = ' + nf(sliceY, 4) + ' m'));
+      $('sliceLegend').style.display = state.heatmap ? '' : 'none';
+      const cm = CMAPS[state.colormap] || CMAPS.magma;
+      $('legendBar').style.background = 'linear-gradient(90deg,' + cm.legend + ')';
+      setText('legendSource', (cm.label || 'Magma') + ' \u00B7 ' + (state.heatmap ? 'PINN surface T_hat \u00B7 100 K isotherms' : ((FINISHES[state.material] || FINISHES.steel).label || state.material)));
+      setText('legendGlobal', nf(tGlobalMin, 1) + ' to ' + nf(tGlobalMax, 1) + ' K');
+      setText('legendMin', nf(tGlobalMin, 1) + ' K');
+      setText('legendMid', nf((tGlobalMin + tGlobalMax) / 2, 1) + ' K');
+      setText('legendMax', nf(tGlobalMax, 1) + ' K');
+
+      applyFinish();
+      refreshLut();
+      heatMat.wireframe = !!state.mesh;
+      bladeMetalMat.wireframe = !!state.mesh;
+      heatUniforms.uContour.value = state.contour ? 1 : 0;
+      heatUniforms.uSlice.value = (state.slice && state.view === 'outer') ? 1 : 0;
+      setClip(state.slice && state.view === 'outer' && !state.heatmap ? [clipPlane] : null);
+
+      if (state.view === 'outer'){
+        const hero = createBladeAssembly(true);
+        hero.rotation.x = -Math.PI / 2;
+        hero.position.y = -(blob.span * 0.5 - 0.16);
+        turbineGroup.add(hero);
+      } else {
+        const R = 1.78;
+        const scale = 0.72;
+        const sector = state.view === 'sector';
+        turbineGroup.add(sector ? buildSectorStage() : buildStage());
+        const count = sector ? 3 : state.bladeCount;
+        const pitch = sector ? (2 * Math.PI / 16) : (2 * Math.PI / count);
+        const start = sector ? (0.67 - pitch) : 0;
+        for (let i = 0; i < count; i++){
+          const holder = new THREE.Group();
+          holder.rotation.y = start + pitch * i;
+          const assembly = createBladeAssembly(sector);
+          assembly.scale.setScalar(scale);
+          assembly.rotation.z = Math.PI / 2;
+          assembly.position.z = R + 0.06;
+          holder.add(assembly);
+          turbineGroup.add(holder);
+        }
+      }
+      updateThermal(state.time);
+      const box = new THREE.Box3().setFromObject(turbineGroup);
+      updateShadow(box);
+      if (state.lastView !== state.view || autoFit){
+        state.lastView = state.view;
+        fitCamera();
+      }
+      renderer.render(scene, camera);
+    }
+
+    function resizeRenderer(){
+      const wrap = canvas.parentElement;
+      const w = Math.max(1, wrap.clientWidth);
+      const h = Math.max(1, wrap.clientHeight);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      if (autoFit) fitCamera();
+      renderer.render(scene, camera);
+    }
+    window.addEventListener('resize', resizeRenderer);
+
+    let dragging = false, lastX = 0, lastY = 0;
+    canvas.addEventListener('mousedown', function(e){ dragging = true; autoFit = false; lastX = e.clientX; lastY = e.clientY; });
+    window.addEventListener('mouseup', function(){ dragging = false; });
+    window.addEventListener('mousemove', function(e){
+      if (!dragging) return;
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      orbit.phi += dx * 0.008;
+      orbit.theta = Math.max(0.12, Math.min(Math.PI - 0.12, orbit.theta + dy * 0.008));
+      lastX = e.clientX; lastY = e.clientY;
+      updateCamera();
+    });
+    canvas.addEventListener('wheel', function(e){
+      e.preventDefault();
+      autoFit = false;
+      orbit.r = Math.max(2, Math.min(40, orbit.r * (e.deltaY > 0 ? 1.08 : 0.92)));
+      updateCamera();
+    }, { passive: false });
+
+    const telemetryStats = $('telemetryStats');
+    let fpsFrames = 0, fpsLast = performance.now();
+    function animate(){
+      requestAnimationFrame(animate);
+      if (state.autoRotate) turbineGroup.rotation.y += 0.005;
+      renderer.render(scene, camera);
+      fpsFrames++;
+      const now = performance.now();
+      if (now - fpsLast >= 500){
+        const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+        fpsFrames = 0; fpsLast = now;
+        const info = renderer.info.render;
+        const spins = state.view === 'outer' ? 1 : (state.view === 'sector' ? 3 : state.bladeCount);
+        if (telemetryStats){
+          telemetryStats.textContent = 'FPS ' + fps + ' \u00B7 draw calls ' + info.calls + ' \u00B7 triangles ' + ni(info.triangles) + ' \u00B7 verts ' + ni(blob.vertexCount * spins);
+        }
+      }
+    }
+
+    viewer = {
+      buildScene: buildScene, fitCamera: fitCamera, resize: resizeRenderer, updateCamera: updateCamera,
+      orbit: orbit, turbineGroup: turbineGroup, updateColors: updateThermal,
+      setAutoFit: function(v){ autoFit = v; }
+    };
+    resizeRenderer();
+    buildScene();
+    animate();
+  }
+
+  function updateReadouts(timeSec){
+    const fs = frameStats(timeSec);
+    const ss = sliceStats(timeSec);
+    setText('legendTime', '(t = ' + nf(timeSec, 2) + ' s)');
+    setText('frameReadout', 'active frame t = ' + nf(timeSec, 2) + ' s \u00B7 frame T_hat ' + nf(fs.min, 1) + ' to ' + nf(fs.max, 1) + ' K \u00B7 global scale ' + nf(tGlobalMin, 1) + ' to ' + nf(tGlobalMax, 1) + ' K');
+    setText('sliceReadout',
+      'y-slice y = ' + nf(sliceY, 4) + ' m \u00B7 t = ' + nf(timeSec, 2) + ' s \u00B7 slice T_hat ' + nf(ss.min, 1) + ' to ' + nf(ss.max, 1) + ' K (frame)' +
+      ' \u00B7 slice |r| at t_final: median ' + nf(slice.median_residual_k_per_s, 2) + ' / max ' + nf(slice.max_residual_k_per_s, 2) + ' K/s' +
+      ' \u00B7 non-finite cells masked: NaN ' + ni(slice.nonfinite_nan_count) + ', Inf ' + ni(slice.nonfinite_inf_count) +
+      ' \u00B7 probe |r| at t_final: median ' + nf(probe.residual_median_k_per_s, 2) + ', p99 ' + nf(probe.residual_p99_k_per_s, 2) + ', max ' + nf(probe.residual_max_k_per_s, 2) + ' K/s' +
+      ' \u00B7 floor ' + sci(slice.floor_k_per_s, 2) + ' K/s');
+  }
+
+  const timeSlider = $('timeSlider');
+  const timePlay = $('timePlay');
+  if (timeSlider){
+    timeSlider.min = String(tStart);
+    timeSlider.max = String(tEnd);
+    timeSlider.step = 'any';
+  }
+  setText('timeRangeReadout', 'window: t = ' + nf(tStart, 2) + ' to ' + nf(tEnd, 2) + ' s (t_final = ' + nf(pde.t_final, 2) + ' s)');
+  function setTime(value){
+    const v = Math.max(tStart, Math.min(tEnd, value));
+    state.time = v;
+    if (timeSlider) timeSlider.value = String(v);
+    setText('timeValue', nf(v, 2));
+    updateReadouts(v);
+    if (viewer) viewer.updateColors(v);
+  }
+  if (timeSlider){ timeSlider.addEventListener('input', function(){ setTime(parseFloat(timeSlider.value)); }); }
+  if (timePlay){
+    timePlay.addEventListener('click', function(){
+      state.playing = !state.playing;
+      timePlay.textContent = state.playing ? 'Pause' : 'Play';
+      timePlay.classList.toggle('is-active', state.playing);
+    });
+  }
+  let lastTick = performance.now();
+  function playbackTick(now){
+    const dt = (now - lastTick) / 1000;
+    lastTick = now;
+    if (state.playing){
+      let next = state.time + dt * Math.max(tEnd - tStart, 0.05) * 0.5;
+      if (next > tEnd) next = tStart;
+      setTime(next);
+    }
+    requestAnimationFrame(playbackTick);
+  }
+
+  document.querySelectorAll('[data-view]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('[data-view]').forEach(function(b){ b.classList.remove('is-active'); });
+      btn.classList.add('is-active');
+      state.view = btn.getAttribute('data-view');
+      if (viewer){ viewer.setAutoFit(true); viewer.buildScene(); }
+    });
+  });
+  document.querySelectorAll('.viewer-button[data-finish]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.viewer-button[data-finish]').forEach(function(b){ b.classList.remove('is-active'); });
+      btn.classList.add('is-active');
+      state.material = btn.getAttribute('data-finish');
+      if (viewer) viewer.buildScene();
+    });
+  });
+  function bindToggle(id, key, label, rebuild){
+    const btn = $(id);
+    if (!btn) return;
+    btn.addEventListener('click', function(){
+      state[key] = !state[key];
+      btn.textContent = label + ': ' + (state[key] ? 'ON' : 'OFF');
+      btn.classList.toggle('is-active', state[key]);
+      if (rebuild && viewer) viewer.buildScene();
+    });
+  }
+  bindToggle('heatmapToggle', 'heatmap', 'Heatmap', true);
+  bindToggle('contourToggle', 'contour', 'Isotherms', true);
+  bindToggle('meshToggle', 'mesh', 'Mesh Grid', true);
+  bindToggle('sliceToggle', 'slice', 'Slice Plane', true);
+  bindToggle('coolingToggle', 'cooling', 'Cooling Detail', true);
+  bindToggle('autoRotate', 'autoRotate', 'Auto-Rotate', false);
+  const resetBtn = $('resetView');
+  if (resetBtn){
+    resetBtn.addEventListener('click', function(){
+      state.autoRotate = false;
+      setText('autoRotate', 'Auto-Rotate: OFF');
+      $('autoRotate').classList.remove('is-active');
+      if (viewer){ viewer.turbineGroup.rotation.y = 0; state.lastView = null; viewer.setAutoFit(true); viewer.buildScene(); }
+    });
+  }
+  const cmapSelect = $('colormapSelect');
+  if (cmapSelect){
+    cmapSelect.addEventListener('change', function(){
+      state.colormap = cmapSelect.value;
+      if (viewer) viewer.buildScene();
+    });
+  }
+  const bladeSelect = $('bladeCountSelect');
+  if (bladeSelect){
+    bladeSelect.addEventListener('change', function(){
+      state.bladeCount = parseInt(bladeSelect.value, 10) || 24;
+      if (state.view === 'annulus' && viewer) viewer.buildScene();
+    });
+  }
+
+  document.querySelectorAll('.tab-button').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      const target = btn.getAttribute('data-tab');
+      document.querySelectorAll('.tab-button').forEach(function(b){
+        b.classList.toggle('is-active', b === btn);
+        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      });
+      document.querySelectorAll('.page').forEach(function(p){
+        p.classList.toggle('is-active', p.id === 'page-' + target);
+      });
+      if (target === 'viewer' && viewer) requestAnimationFrame(viewer.resize);
+      if (target === 'diagnostics' && window.__lossChart) requestAnimationFrame(function(){ window.__lossChart.resize(); });
+    });
+  });
+
+  function setImage(id, metaId, src, metaText){
+    const img = $(id);
+    if (!img) return;
+    if (src) img.src = src;
+    else img.style.display = 'none';
+    setText(metaId, metaText);
+  }
+  setImage('imgLossCurve', 'metaLossCurve', D.images && D.images.loss_curve,
+    'outputs/plots/train_loss_curve.png \u00B7 ' + ni(active.adam_steps) + ' Adam steps, L-BFGS ' + (active.lbfgs_status || 'n/a') + ' \u00B7 data_loss inactive');
+  setImage('imgLossComponents', 'metaLossComponents', D.images && D.images.loss_components,
+    'outputs/plots/loss_components.png \u00B7 ' + ni(lossComp.rows) + ' log rows, inactive terms: ' + ((lossComp.inactive_terms || []).join(', ') || 'none'));
+  setImage('imgResidualSlice', 'metaResidualSlice', D.images && D.images.residual_slice,
+    'outputs/plots/pde_residual_slice.png \u00B7 y = ' + nf(slice.y_m, 4) + ' m, t = ' + nf(slice.time_s, 2) + ' s \u00B7 ' + ni(slice.grid_size) + ' x ' + ni(slice.grid_size) + ' grid \u00B7 non-finite cells masked: NaN ' + ni(slice.nonfinite_nan_count) + ', Inf ' + ni(slice.nonfinite_inf_count) + ' \u00B7 ' + ni(slice.below_floor_count) + ' finite values below floor');
+
+  setText('lossCaption',
+    'Active run train_log.csv: ' + ni((D.active_log || []).length) + ' rows, steps ' + (D.active_log && D.active_log.length ? D.active_log[0].step + ' to ' + D.active_log[D.active_log.length - 1].step : '--') +
+    '. Vertical marker at Adam step ' + ni(active.adam_steps) + '. data_loss stays 0.0 (w_data = ' + nf(tcfg.w_data !== undefined ? tcfg.w_data : 0) + ').');
+
+  if (window.Chart && D.active_log && D.active_log.length){
+    const rows = D.active_log;
+    const labels = rows.map(function(r){ return r.step; });
+    function series(key){
+      return rows.map(function(r){ const v = r[key]; return (key !== 'total' && v === 0) ? null : v; });
+    }
+    const adamStep = Number(active.adam_steps || 0);
+    const adamIndex = Math.max(0, labels.findIndex(function(s){ return s >= adamStep; }));
+    const handoffPlugin = {
+      id: 'lbfgsHandoff',
+      afterDatasetsDraw: function(chart){
+        if (!adamStep) return;
+        const area = chart.chartArea;
+        const px = chart.scales.x.getPixelForValue(adamIndex);
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(px, area.top);
+        ctx.lineTo(px, area.bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#f97316';
+        ctx.font = '11px monospace';
+        ctx.fillText('L-BFGS handoff @ ' + adamStep, Math.min(px + 6, area.right - 150), area.top + 14);
+        ctx.restore();
+      }
+    };
+    const textColor = '#94a3b8';
+    const gridColor = 'rgba(148,163,184,0.14)';
+    window.__lossChart = new Chart($('lossChart').getContext('2d'), {
+      type: 'line',
+      plugins: [handoffPlugin],
+      data: {
+        labels: labels,
+        datasets: [
+          { label: 'total', data: series('total'), borderColor: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.10)', fill: true, pointRadius: 0, borderWidth: 2 },
+          { label: 'pde_loss', data: series('pde_loss'), borderColor: '#f97316', pointRadius: 0, borderWidth: 1.7 },
+          { label: 'ic_loss', data: series('ic_loss'), borderColor: '#22c55e', pointRadius: 0, borderWidth: 1.5 },
+          { label: 'bc_loss', data: series('bc_loss'), borderColor: '#a78bfa', pointRadius: 0, borderWidth: 1.5 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { color: textColor, boxWidth: 12, font: { size: 11 } } },
+          title: { display: true, text: 'Active run loss vs. iteration (log scale)', color: '#e2e8f0', font: { size: 12 } }
+        },
+        scales: {
+          x: { title: { display: true, text: 'Iteration', color: textColor }, ticks: { color: textColor, maxTicksLimit: 10 }, grid: { color: gridColor } },
+          y: { type: 'logarithmic', title: { display: true, text: 'Normalized loss (log)', color: textColor }, ticks: { color: textColor }, grid: { color: gridColor } }
+        }
+      }
+    });
+  } else {
+    const wrap = $('lossChart');
+    if (wrap) wrap.parentElement.textContent = 'No train log rows available.';
+  }
+
+  function kvRow(k, v){
+    return '<tr><th style="width:44%;text-transform:none;letter-spacing:0;font-size:11px;background:transparent;">' + esc(k) + '</th><td class="mono">' + esc(v) + '</td></tr>';
+  }
+  $('probeTable').querySelector('tbody').innerHTML = [
+    kvRow('Probe points / seed / time', ni(probe.points) + ' points \u00B7 seed ' + (probe.seed !== undefined ? probe.seed : '--') + ' \u00B7 t = ' + nf(probe.time_s, 2) + ' s'),
+    kvRow('T_hat min / max / mean [K]', nf(probe.t_min_k, 2) + ' / ' + nf(probe.t_max_k, 2) + ' / ' + nf(probe.t_mean_k, 2)),
+    kvRow('Reference range [T_initial, T_gas] [K]', '[' + nf(probe.range_low_k, 1) + ', ' + nf(probe.range_high_k, 3) + ']'),
+    kvRow('Outside range', ni(probe.outside_range_points) + ' points = ' + nf(probe.outside_range_percent, 2) + ' % (below ' + ni(probe.below_range_points) + ', above ' + ni(probe.above_range_points) + ')'),
+    kvRow('|r| median / p99 / max [K/s]', nf(probe.residual_median_k_per_s, 3) + ' / ' + nf(probe.residual_p99_k_per_s, 3) + ' / ' + nf(probe.residual_max_k_per_s, 3)),
+    kvRow('Probe non-finite |r|', 'NaN ' + ni(probe.residual_nan_count) + ' \u00B7 Inf ' + ni(probe.residual_inf_count) + ' \u00B7 finite ' + ni(probe.residual_finite_points) + ' of ' + ni(probe.points)),
+    kvRow('Slice non-finite cells', 'NaN ' + ni(slice.nonfinite_nan_count) + ' \u00B7 Inf ' + ni(slice.nonfinite_inf_count) + ' of ' + ni(slice.total_points) + ' \u00B7 masked: ' + String(slice.nonfinite_masked)),
+    kvRow('Slice finite below plotting floor', ni(slice.below_floor_count) + ' cells \u00B7 floor ' + sci(slice.floor_k_per_s, 3) + ' K/s'),
+    kvRow('Slice |r| median / max [K/s]', nf(slice.median_residual_k_per_s, 3) + ' / ' + nf(slice.max_residual_k_per_s, 3))
+  ].join('');
+  setText('probeCaption', (probe.note || '') + ' Non-finite residuals are masked in the slice plot and counted in diagnostics_summary.json; they are not clamped to the floor.');
+
+  function rowFromSummary(name, summary, probeData, configText, badge){
+    const best = summary ? summary.best_total_loss : null;
+    const fin = summary && summary.final_losses ? summary.final_losses.total : null;
+    const wall = summary ? summary.wall_time_s : null;
+    const p = probeData || {};
+    const nonfinite = (Number(p.residual_nan_count) || 0) + (Number(p.residual_inf_count) || 0);
+    return '<tr>' +
+      '<td><strong>' + esc(name) + '</strong>' + (badge ? '<span class="badge badge-ok">' + esc(badge) + '</span>' : '') + '<div style="color:var(--dim);font-size:10px;">' + esc(configText) + '</div></td>' +
+      '<td class="num">' + sci(best, 4) + '</td>' +
+      '<td class="num">' + sci(fin, 4) + '</td>' +
+      '<td class="num">' + nf(wall, 1) + '</td>' +
+      '<td class="num">' + nf(p.t_min_k, 1) + ' / ' + nf(p.t_max_k, 1) + '</td>' +
+      '<td class="num">' + nf(p.outside_range_percent, 2) + ' %</td>' +
+      '<td class="num">' + nf(p.residual_median_k_per_s, 2) + ' / ' + nf(p.residual_p99_k_per_s, 2) + ' / ' + nf(p.residual_max_k_per_s, 2) + '</td>' +
+      '<td class="num">' + (p.points ? ni(nonfinite) : '--') + '</td>' +
+      '</tr>';
+  }
+  function configTextFrom(config){
+    if (!config) return '';
+    const weights = 'w=' + [config.w_pde, config.w_ic, config.w_bc].join('/');
+    const near = Number(config.near_surface_fraction) > 0 ? ('near-surface ' + nf(config.near_surface_fraction, 2) + ' @ ' + nf(Number(config.near_surface_offset_m) * 1000, 1) + ' mm') : 'near-surface off';
+    return ni(config.n_interior) + '/' + ni(config.n_initial) + '/' + ni(config.n_boundary) + ' \u00B7 ' + weights + ' \u00B7 resample ' + (config.resample_every > 0 ? config.resample_every : 'off') + ' \u00B7 Adam ' + ni(config.adam_steps) + ' \u00B7 L-BFGS ' + ni(config.lbfgs_iterations) + ' (h=' + ni(config.lbfgs_history_size) + ') \u00B7 ' + near + ' \u00B7 w_data ' + nf(config.w_data, 1);
+  }
+  const abl = D.ablations || {};
+  let winner = null;
+  Object.keys(abl).forEach(function(k){
+    const best = abl[k].best_total_loss;
+    if (isNum(best) && (winner === null || Number(best) < Number(abl[winner].best_total_loss))) winner = k;
+  });
+  const abRows = [];
+  const baseSummary = D.baseline_summary || {};
+  abRows.push(rowFromSummary('Baseline (locked)', baseSummary, (D.baseline_diagnostics || {}).probe || {}, configTextFrom(baseSummary.training_config || {}), 'locked'));
+  ['a', 'b', 'c'].forEach(function(k){
+    if (!abl[k]) return;
+    const meta = abl[k];
+    abRows.push(rowFromSummary('Ablation ' + k.toUpperCase(), { best_total_loss: meta.best_total_loss, final_losses: meta.final_losses, wall_time_s: meta.wall_time_s }, meta.probe || {}, configTextFrom(meta.training_config || meta.overrides || {}), winner === k ? 'lowest best loss' : ''));
+  });
+  $('ablationTable').querySelector('thead').innerHTML = '<tr><th>Run and configuration</th><th class="num">Best total loss</th><th class="num">Final total loss</th><th class="num">Wall time [s]</th><th class="num">Probe T_hat min / max [K]</th><th class="num">Out of [300, 1588.669] K</th><th class="num">|r| median / p99 / max [K/s]</th><th class="num">NaN+Inf</th></tr>';
+  $('ablationTable').querySelector('tbody').innerHTML = abRows.join('');
+  setText('ablationCaption',
+    'All rows use w_data = 0.0 and pinn_temperature_training_ready = false. Probe values are 20,000 random points in the geometry box at t = t_final (seed 0). ' +
+    (winner ? ('Lowest best total loss: Ablation ' + winner.toUpperCase() + '.') : 'Ablation run metadata is not present yet.'));
+
+  const mdEl = $('comparisonMd');
+  if (mdEl) mdEl.textContent = D.comparison_md || 'outputs/runs/week3_comparison.md is not present yet.';
+
+  function metricRows(rows){ return '<tbody>' + rows.map(function(r){ return '<tr><th style="text-transform:none;letter-spacing:0;font-size:11px;background:transparent;width:52%;">' + esc(r[0]) + '</th><td class="mono">' + esc(r[1]) + '</td></tr>'; }).join('') + '</tbody>'; }
+
+  $('pdeTable').innerHTML = metricRows([
+    ['k [W/(m\u00B7K)]', nf(pde.k, 2)],
+    ['rho [kg/m\u00B3]', nf(pde.rho, 1)],
+    ['cp [J/(kg\u00B7K)]', nf(pde.cp, 1)],
+    ['alpha [m\u00B2/s]', isNum(pde.alpha) ? Number(pde.alpha).toExponential(3) : '--'],
+    ['alpha check k/(rho*cp) [m\u00B2/s]', (isNum(pde.k) && isNum(pde.rho) && isNum(pde.cp)) ? (Number(pde.k) / (Number(pde.rho) * Number(pde.cp))).toExponential(3) : '--'],
+    ['T_initial [K]', nf(pde.t_initial, 1)],
+    ['T_gas [K]', nf(pde.t_gas, 3)],
+    ['h_conv [W/(m\u00B2\u00B7K)]', nf(pde.h_conv, 1)],
+    ['t_final [s]', nf(pde.t_final, 2)],
+    ['w_data', nf(tcfg.w_data !== undefined ? tcfg.w_data : 0.0, 1) + ' (data loss inactive)'],
+    ['pinn_temperature_training_ready', String(active.pinn_temperature_training_ready)]
+  ]);
+
+  const bounds = pde.bounds_in || {};
+  function siRange(axis){
+    const v = bounds[axis];
+    if (!v || v.length < 2) return null;
+    return [Number(v[0]) * 0.0254, Number(v[1]) * 0.0254];
+  }
+  const bx = siRange('x'), by = siRange('y'), bz = siRange('z');
+  const boundsRows = [
+    ['x [m]', bx ? nf(bx[0], 4) + ' to ' + nf(bx[1], 4) : '--', bx ? nf(bx[1] - bx[0], 4) : '--'],
+    ['y [m]', by ? nf(by[0], 4) + ' to ' + nf(by[1], 4) : '--', by ? nf(by[1] - by[0], 4) : '--'],
+    ['z [m]', bz ? nf(bz[0], 4) + ' to ' + nf(bz[1], 4) : '--', bz ? nf(bz[1] - bz[0], 4) : '--'],
+    ['t [s]', '0.0000 to ' + nf(pde.t_final, 4), nf(pde.t_final, 4)]
+  ];
+  $('boundsTable').innerHTML = '<thead><tr><th>Axis</th><th>Range (SI)</th><th class="num">Extent</th></tr></thead><tbody>' +
+    boundsRows.map(function(r){ return '<tr><td class="mono">' + esc(r[0]) + '</td><td class="mono">' + esc(r[1]) + '</td><td class="num mono">' + esc(r[2]) + '</td></tr>'; }).join('') + '</tbody>';
+  setText('boundsCaption', 'Converted from pde_config.bounds_in with 1 inch = 0.0254 m. Mid-y slice plane y = ' + nf(sliceY, 4) + ' m. The t window [0, t_final] is a baseline assumption because no measured transient time exists.');
+
+  const alphaVal = Number(pde.alpha);
+  const tfVal = Number(pde.t_final);
+  const penetrationMm = (isFinite(alphaVal) && isFinite(tfVal)) ? Math.sqrt(alphaVal * tfVal) * 1000.0 : NaN;
+  const nearFrac = Number(tcfg.near_surface_fraction || 0);
+  const nearOffsetMm = Number(tcfg.near_surface_offset_m || 0) * 1000.0;
+  $('meshTable').innerHTML = metricRows([
+    ['Surface points (data/processed/hpt_geometry_xyz.csv)', ni(D.surface_points)],
+    ['Exported mesh vertices', ni(tMeta.vertices)],
+    ['Exported mesh triangles', ni(tMeta.triangles)],
+    ['Exported time frames', ni(tMeta.time_frames) + ' over [' + nf(tMeta.time_start_s, 2) + ', ' + nf(tMeta.time_end_s, 2) + '] s'],
+    ['Thermal penetration depth sqrt(alpha * t_final)', nf(penetrationMm, 2) + ' mm (~' + nf(penetrationMm, 1) + ' mm)'],
+    ['Near-surface shell (active run)', nearFrac > 0 ? (nf(nearFrac * 100, 0) + ' % of interior points, 0 to ' + nf(nearOffsetMm, 1) + ' mm along inward normal') : 'disabled (fraction 0.0)'],
+    ['Sampler shell offset option', '0 to ' + nf(nearOffsetMm || 3.0, 1) + ' mm (--near-surface-offset-m)'],
+    ['Volume mesh', 'not available: interior points sampled in the axis-aligned box'],
+    ['Boundary normals', 'estimated per profile from local surface geometry']
+  ]);
+  setText('meshCaption', 'Penetration depth = sqrt(alpha * t_final) in SI units. Exported surface payload: ' + (surf.processed_csv || 'data/processed/pinn_surface_temperature.csv') + ' and ' + (surf.viewer_heatmap_json || 'viewer/public/pinn_surface_heatmap.json') + '.');
+
+  const optText = 'Adam ' + ni(active.adam_steps) + ' steps -> L-BFGS ' + ni(active.lbfgs_iterations_requested) + ' requested (' + ni(active.lbfgs_closure_calls) + ' closures; ' + (active.lbfgs_status || 'n/a') + ')';
+  $('runTable').innerHTML = metricRows([
+    ['Git commit', String(active.git_commit || D.build_commit || '--')],
+    ['Device', String(tcfg.device || '--')],
+    ['Seed', String(tcfg.seed !== undefined ? tcfg.seed : '--')],
+    ['Dtype', 'float64'],
+    ['Optimizer', optText],
+    ['Learning rate / schedule', (tcfg.adam_lr !== undefined ? tcfg.adam_lr : '--') + ' / ' + (tcfg.lr_schedule || 'none')],
+    ['L-BFGS lr / history size', (tcfg.lbfgs_lr !== undefined ? tcfg.lbfgs_lr : '--') + ' / ' + (tcfg.lbfgs_history_size !== undefined ? tcfg.lbfgs_history_size : '--')],
+    ['Resampling', Number(tcfg.resample_every) > 0 ? ('every ' + tcfg.resample_every + ' Adam steps') : 'disabled (resample_every = 0)'],
+    ['Near-surface sampling', nearFrac > 0 ? (nf(nearFrac, 2) + ' fraction, offset ' + nf(nearOffsetMm, 1) + ' mm') : 'off'],
+    ['Loss weights (pde / ic / bc / data)', [tcfg.w_pde, tcfg.w_ic, tcfg.w_bc, tcfg.w_data].map(function(v){ return nf(v, 1); }).join(' / ')],
+    ['Architecture', (tcfg.activation || '--') + ' MLP, hidden ' + (tcfg.hidden_dim !== undefined ? tcfg.hidden_dim : '--') + ', layers ' + (tcfg.num_hidden_layers !== undefined ? tcfg.num_hidden_layers : '--')],
+    ['Wall time [s]', nf(active.wall_time_s, 2)],
+    ['Training ready', String(active.pinn_temperature_training_ready) + ' (real wall temperature and transient time missing)'],
+    ['Active log', 'outputs/logs/train_log.csv (' + ni((D.active_log || []).length) + ' rows)'],
+    ['Active summary', 'outputs/logs/train_summary.json'],
+    ['Diagnostics summary', 'outputs/logs/diagnostics_summary.json']
+  ]);
+
+  const artifacts = manifest.artifacts || [];
+  $('artifactTable').querySelector('thead').innerHTML = '<tr><th>Path</th><th>Written by</th><th>Exists</th><th>Git tracked</th><th>Note</th></tr>';
+  $('artifactTable').querySelector('tbody').innerHTML = artifacts.map(function(a){
+    return '<tr><td class="mono">' + esc(a.path) + '</td><td class="mono">' + esc(a.written_by) + '</td><td>' + esc(String(a.exists)) + (a.exists ? '' : '<span class="badge badge-warn">missing</span>') + '</td><td>' + esc(String(a.git_tracked)) + (a.exists && !a.git_tracked ? '<span class="badge badge-warn">untracked</span>' : '') + '</td><td>' + esc(a.note) + '</td></tr>';
+  }).join('');
+  setText('artifactCaption',
+    'Missing artifacts: ' + ((manifest.missing_artifacts || []).join(', ') || 'none') +
+    '. Untracked artifacts: ' + ((manifest.untracked_artifacts || []).join(', ') || 'none') +
+    '. best_model.pt is written by src/pinn/train.py on every run and stays ignored by .gitignore; the baseline snapshot in outputs/runs/baseline/ keeps train_log.csv, train_summary.json, final_model.pt, and train_loss_curve.png.');
+
+  initViewer();
+  setTime(state.time);
+  requestAnimationFrame(playbackTick);
+})();
+</script>
+</body>
+</html>
