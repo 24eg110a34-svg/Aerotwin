@@ -92,6 +92,7 @@ def build() -> str:
     surface = _load(ROOT / "data/processed/pinn_surface_temperature_summary.json")
     manifest = _load(ROOT / "outputs/runs/baseline/manifest.json")
     gpu = _load(ROOT / "outputs/runs/ablation_d_gpu_benchmark.json")
+    convergence = _load(ROOT / "outputs/runs/week3_probe_convergence.json")
 
     ablations = {}
     for name in ("a", "b", "c"):
@@ -106,7 +107,7 @@ def build() -> str:
             winner = name
 
     header = (
-        "| Run | Config | Best total loss | Final total loss | Wall time [s] | "
+        "| Run | Best total loss | Final total loss | Wall time [s] | "
         "Probe T_hat min / max [K] | Out of [300, 1588.669] K | Probe |r| median / p99 / max [K/s] | "
         "Slice |r| median / max [K/s] | Probe NaN / Inf | Slice NaN / Inf | Total NaN / Inf |\n"
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
@@ -260,6 +261,62 @@ def build() -> str:
             "data/processed/pinn_surface_temperature_summary.json, viewer/public/pinn_surface_heatmap.json.",
         ]
 
+    lines += ["", "## Convergence sweep (5k / 20k / 50k probe)", ""]
+    if convergence and convergence.get("sweep"):
+        lines.append("| Points | Probe T_hat min / max [K] | Out of range [%] | |r| median / p99 / max [K/s] | NaN / Inf |")
+        lines.append("| ---: | ---: | ---: | ---: | ---: |")
+        for row in convergence["sweep"]:
+            lines.append(
+                f"| {row.get('points')} | {_f(row.get('t_min_k'), 1)} / {_f(row.get('t_max_k'), 1)} | "
+                f"{_f(row.get('outside_range_percent'), 2)} | "
+                f"{_f(row.get('residual_median_k_per_s'), 2)} / {_f(row.get('residual_p99_k_per_s'), 2)} / "
+                f"{_f(row.get('residual_max_k_per_s'), 2)} | "
+                f"{row.get('residual_nan_count')} / {row.get('residual_inf_count')} |"
+            )
+    else:
+        lines.append("Convergence sweep file missing.")
+
+    lines += ["", "## Boundary zone residuals at t_final", ""]
+    for label, diag in (("Baseline", baseline_diag), ("Active run", active_diag)):
+        zones = (diag or {}).get("boundary_zones")
+        if not zones:
+            lines.append(f"- {label}: boundary zone stats missing")
+            continue
+        lines.append(
+            f"- {label}: "
+            + "; ".join(
+                f"{name} median={_f(stats.get('median_k_per_s'), 2)} max={_f(stats.get('max_k_per_s'), 2)} K/s"
+                for name, stats in zones.get("zones", {}).items()
+            )
+        )
+
+    lines += ["", "## Temporal residual profile", ""]
+    for label, diag in (("Baseline", baseline_diag), ("Active run", active_diag)):
+        temporal = (diag or {}).get("temporal_residual_profile")
+        if not temporal:
+            lines.append(f"- {label}: temporal profile missing")
+            continue
+        lines.append(
+            f"- {label}: "
+            + "; ".join(
+                f"t={_f(row.get('time_s'), 2)} s median={_f(row.get('residual_median_k_per_s'), 2)} "
+                f"p99={_f(row.get('residual_p99_k_per_s'), 2)} max={_f(row.get('residual_max_k_per_s'), 2)} K/s"
+                for row in temporal
+            )
+        )
+
+    lines += ["", "## Global energy balance", ""]
+    for label, summary in (("Baseline", baseline_summary), ("Active run", active_summary)):
+        balance = (summary or {}).get("energy_balance")
+        if not balance:
+            lines.append(f"- {label}: energy balance missing")
+            continue
+        lines.append(
+            f"- {label}: d/dt int rho*cp*T dV = {_e(balance.get('lhs_storage_rate_w'))} W, "
+            f"int k*grad(T).n dA = {_e(balance.get('rhs_boundary_flux_w'))} W, "
+            f"relative error = {_e(balance.get('relative_error'))} ({balance.get('domain')}, grid {balance.get('grid_per_axis')}^3)"
+        )
+
     lines += ["", "## GPU benchmark (Ablation D, optional)", ""]
     if gpu:
         lines.append(
@@ -295,8 +352,12 @@ def build() -> str:
 
 def main() -> int:
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(build(), encoding="utf-8")
+    text = build()
+    OUT.write_text(text, encoding="utf-8")
     print(f"Wrote {OUT.relative_to(ROOT).as_posix()}")
+    for line in text.splitlines():
+        if line.startswith("| Run ") or line.startswith("| --- ") or line.startswith("| Baseline ") or line.startswith("| Ablation ") or line.startswith("| Active "):
+            print(line)
     return 0
 
 

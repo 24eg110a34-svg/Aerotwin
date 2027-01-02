@@ -88,8 +88,10 @@ def main() -> int:
     _run([PY, "-m", "src.pinn.diagnostics"])
     _run([PY, "-m", "src.pinn.export_surface"])
     _run([PY, "-m", "src.pinn.week2_report"])
+    _run([PY, "scripts/run_convergence_study.py"])
     _run([PY, "scripts/snapshot_baseline.py"])
     _run([PY, "scripts/build_week3_comparison.py"])
+    _run([PY, "scripts/verify_artifacts.py"])
     _run([PY, "viewer/scripts/build_dashboard.py"])
     _run([PY, "viewer/scripts/check_dashboard.py"])
     return 0

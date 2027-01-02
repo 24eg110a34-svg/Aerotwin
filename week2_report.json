@@ -20,56 +20,56 @@
       "data_loss",
       "elapsed_s"
     ],
-    "csv_rows": 143,
+    "csv_rows": 386,
     "summary_file": "outputs/logs/train_summary.json",
     "data_loss_active": false,
     "loss_weights": {
-      "w_pde": 1.0,
+      "w_pde": 5.0,
       "w_ic": 1.0,
-      "w_bc": 1.0,
+      "w_bc": 0.5,
       "w_data": 0.0
     },
     "initial_losses": {
       "phase": "adam",
       "step": 1,
-      "total": 1.0005911694214356,
-      "pde_loss": 2.420674313744256e-06,
-      "ic_loss": 1.7977100175238547e-06,
-      "bc_loss": 1.0005869510371044,
+      "total": 0.5002598139559946,
+      "pde_loss": 2.500755295804176e-06,
+      "ic_loss": 1.7172967775954753e-06,
+      "bc_loss": 1.000491185765476,
       "data_loss": 0.0
     },
     "final_losses": {
-      "total": 0.16091899183625835,
-      "pde_loss": 0.011887046603802656,
-      "ic_loss": 0.10535978030044485,
-      "bc_loss": 0.04367216493201084,
+      "total": 0.08863580802708586,
+      "pde_loss": 0.003420713159846658,
+      "ic_loss": 0.05799371967055793,
+      "bc_loss": 0.02707704511458927,
       "data_loss": 0.0
     },
     "validation_losses": {
-      "total": 0.16091899183625835,
-      "pde_loss": 0.011887046603802656,
-      "ic_loss": 0.10535978030044485,
-      "bc_loss": 0.04367216493201084,
+      "total": 0.08863580802708586,
+      "pde_loss": 0.003420713159846658,
+      "ic_loss": 0.05799371967055793,
+      "bc_loss": 0.02707704511458927,
       "data_loss": 0.0
     },
-    "best_total_loss": 0.0734839005202717
+    "best_total_loss": 0.03356738575824583
   },
   "training": {
-    "adam_steps": 2000,
-    "adam_steps_completed": 2000,
-    "lbfgs_iterations_requested": 100,
-    "lbfgs_closure_calls": 102,
-    "lbfgs_status": "ran 102 closure evaluations",
-    "wall_time_s": 558.7413538000001,
+    "adam_steps": 4000,
+    "adam_steps_completed": 4000,
+    "lbfgs_iterations_requested": 300,
+    "lbfgs_closure_calls": 305,
+    "lbfgs_status": "ran 305 closure evaluations",
+    "wall_time_s": 1182.4621567000286,
     "best_checkpoint_row": {
-      "phase": "adam",
-      "step": 2000,
-      "total": 0.0734839005202717,
-      "pde_loss": 0.009034635072045261,
-      "ic_loss": 0.04130720881503218,
-      "bc_loss": 0.023142056633194276,
+      "phase": "lbfgs",
+      "step": 4305,
+      "total": 0.03356738575824583,
+      "pde_loss": 0.0013900227362366765,
+      "ic_loss": 0.015663154512919237,
+      "bc_loss": 0.021908235128286418,
       "data_loss": 0.0,
-      "elapsed_s": 545.2153627999996
+      "elapsed_s": 1182.3161074999953
     }
   },
   "data_reference": {
@@ -92,32 +92,32 @@
     {
       "path": "outputs/logs/train_log.csv",
       "exists": true,
-      "bytes": 16285
+      "bytes": 45155
     },
     {
       "path": "outputs/logs/train_summary.json",
       "exists": true,
-      "bytes": 4259
+      "bytes": 4770
     },
     {
       "path": "outputs/plots/train_loss_curve.png",
       "exists": true,
-      "bytes": 89141
+      "bytes": 91757
     },
     {
       "path": "outputs/plots/pde_residual_slice.png",
       "exists": true,
-      "bytes": 74368
+      "bytes": 79452
     },
     {
       "path": "outputs/plots/loss_components.png",
       "exists": true,
-      "bytes": 64979
+      "bytes": 66217
     },
     {
       "path": "outputs/checkpoints/final_model.pt",
       "exists": true,
-      "bytes": 110025
+      "bytes": 110537
     }
   ],
   "diagnostics": {
@@ -136,9 +136,9 @@
       "time_frames": 9,
       "time_start_s": 0.0,
       "time_end_s": 1.0,
-      "min_temperature_k": 679.6412435345521,
-      "max_temperature_k": 1941.265897808824,
-      "mean_temperature_k": 1380.3941161967598,
+      "min_temperature_k": -58.995393081118266,
+      "max_temperature_k": 1888.5365107164268,
+      "mean_temperature_k": 1074.3573260853789,
       "data_limited": true,
       "prediction_validated": false
     }

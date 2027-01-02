@@ -263,6 +263,8 @@ def _checkpoint_payload(
             ),
         },
         "pde_config": asdict(pde_config),
+        "seed": int(train_config.seed),
+        "training_config": asdict(train_config),
         "loss_weights": asdict(weights),
         "training": {
             "phase": phase,
@@ -270,6 +272,8 @@ def _checkpoint_payload(
             "losses": {k: float(v) for k, v in losses.items()},
         },
         "dtype": "float64",
+        "seed": int(train_config.seed),
+        "git_commit": _git_commit(),
         "t_final": float(pde_config.t_final),
         "data_reference_status": reference.status,
         "data_reference_reason": reference.reason,
@@ -327,6 +331,65 @@ def _write_plot(rows: list[dict], path: Path, adam_steps: int) -> None:
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
+
+
+def _energy_balance(model: TemperatureMLP, pde_config: HeatPDEConfig, grid: int = 8) -> dict:
+    bounds = pde_config.bounds_si()
+    axes = [
+        bounds[key][0]
+        + (bounds[key][1] - bounds[key][0])
+        * (torch.arange(grid, dtype=DTYPE) + 0.5)
+        / grid
+        for key in ("x", "y", "z")
+    ]
+    gx, gy, gz = torch.meshgrid(*axes, indexing="ij")
+    shape = (grid, grid, grid)
+    x = gx.reshape(-1, 1).clone().requires_grad_(True)
+    y = gy.reshape(-1, 1).clone().requires_grad_(True)
+    z = gz.reshape(-1, 1).clone().requires_grad_(True)
+    t = torch.full_like(x, float(pde_config.t_final)).requires_grad_(True)
+    model.eval()
+    with torch.enable_grad():
+        temp = model(x, y, z, t)
+    ones = torch.ones_like(temp)
+    temp_t = torch.autograd.grad(temp, t, ones, retain_graph=True)[0]
+    temp_x = torch.autograd.grad(temp, x, ones, retain_graph=True)[0]
+    temp_y = torch.autograd.grad(temp, y, ones, retain_graph=True)[0]
+    temp_z = torch.autograd.grad(temp, z, ones, retain_graph=True)[0]
+    volume = 1.0
+    for key in ("x", "y", "z"):
+        volume *= bounds[key][1] - bounds[key][0]
+    cell_volume = volume / (grid**3)
+    lhs = pde_config.rho * pde_config.cp * float(temp_t.detach().sum()) * cell_volume
+    area_x = (bounds["y"][1] - bounds["y"][0]) * (bounds["z"][1] - bounds["z"][0])
+    area_y = (bounds["x"][1] - bounds["x"][0]) * (bounds["z"][1] - bounds["z"][0])
+    area_z = (bounds["x"][1] - bounds["x"][0]) * (bounds["y"][1] - bounds["y"][0])
+    face_cell = 1.0 / (grid**2)
+    gx_arr = temp_x.detach().reshape(shape)
+    gy_arr = temp_y.detach().reshape(shape)
+    gz_arr = temp_z.detach().reshape(shape)
+    rhs = (
+        area_x * face_cell * float((gx_arr[0].sum() - gx_arr[-1].sum()))
+        + area_y * face_cell * float((gy_arr[:, 0].sum() - gy_arr[:, -1].sum()))
+        + area_z * face_cell * float((gz_arr[:, :, 0].sum() - gz_arr[:, :, -1].sum()))
+    ) * pde_config.k
+    lhs_value = float(lhs)
+    rhs_value = float(rhs)
+    finite = bool(torch.isfinite(torch.tensor([lhs_value, rhs_value])).all())
+    relative_error = (
+        abs(lhs_value - rhs_value) / (max(abs(lhs_value), abs(rhs_value)) + 1e-30)
+        if finite
+        else float("nan")
+    )
+    return {
+        "time_s": float(pde_config.t_final),
+        "grid_per_axis": int(grid),
+        "lhs_storage_rate_w": lhs_value,
+        "rhs_boundary_flux_w": rhs_value,
+        "relative_error": float(relative_error),
+        "finite": finite,
+        "domain": "axis-aligned geometry bounding box",
+    }
 
 
 def train(
@@ -638,6 +701,15 @@ def train(
             else (best_total if best_total < float("inf") else final_values["total"])
         ),
         "best_checkpoint_row": best_row,
+        "best_checkpoint_metadata": {
+            "path": _relative_path(best_path),
+            "phase": best_payload.get("training", {}).get("phase") if best_payload else None,
+            "step": best_payload.get("training", {}).get("step") if best_payload else None,
+            "total": best_payload.get("training", {}).get("losses", {}).get("total")
+            if best_payload
+            else None,
+        },
+        "energy_balance": _energy_balance(model, pde_config),
         "git_commit": _git_commit(),
         "wall_time_s": elapsed,
         "outputs": {

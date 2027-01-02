@@ -1,0 +1,175 @@
+{
+  "checkpoint": "outputs/runs/ablation_a/final_model.pt",
+  "residual_slice": {
+    "path": "outputs/plots/ablation_a/pde_residual_slice.png",
+    "grid_size": 96,
+    "time_s": 1.0,
+    "y_m": 0.344043,
+    "max_residual_k_per_s": 858.7172925550715,
+    "median_residual_k_per_s": 91.55430596997172,
+    "floor_k_per_s": 0.0008587172925550715,
+    "total_points": 9216,
+    "finite_points": 9216,
+    "nonfinite_nan_count": 0,
+    "nonfinite_inf_count": 0,
+    "below_floor_count": 0,
+    "nonfinite_masked": true
+  },
+  "loss_components": {
+    "path": "outputs/plots/ablation_a/loss_components.png",
+    "log_csv": "outputs/runs/ablation_a/train_log.csv",
+    "rows": 386,
+    "inactive_terms": [
+      "data"
+    ],
+    "last_step": 4305
+  },
+  "probe": {
+    "points": 20000,
+    "seed": 0,
+    "time_s": 1.0,
+    "t_min_k": -1022.9410357105542,
+    "t_max_k": 2244.377363272545,
+    "t_mean_k": 483.56734938082604,
+    "range_low_k": 300.0,
+    "range_high_k": 1588.669,
+    "outside_range_points": 8088,
+    "outside_range_percent": 40.44,
+    "below_range_points": 7823,
+    "above_range_points": 265,
+    "residual_median_k_per_s": 52.65281996204537,
+    "residual_p99_k_per_s": 373.80051076922905,
+    "residual_max_k_per_s": 951.3789802622214,
+    "residual_nan_count": 0,
+    "residual_inf_count": 0,
+    "residual_finite_points": 20000,
+    "temperature_nan_count": 0,
+    "temperature_inf_count": 0,
+    "nonfinite_flagged": true,
+    "note": "Random uniform points in the axis-aligned geometry box at t = t_final. Some points lie outside the solid blade; this is a residual probe, not a validation against measured blade temperature."
+  },
+  "boundary_zones": {
+    "time_s": 1.0,
+    "points": 18981,
+    "zones": {
+      "tip": {
+        "count": 2997,
+        "finite_count": 2997,
+        "nan_count": 0,
+        "inf_count": 0,
+        "median_k_per_s": 88586.46685576937,
+        "p99_k_per_s": 799676.037755081,
+        "max_k_per_s": 2883943.463189289
+      },
+      "root_platform": {
+        "count": 4995,
+        "finite_count": 4995,
+        "nan_count": 0,
+        "inf_count": 0,
+        "median_k_per_s": 153839.12250719155,
+        "p99_k_per_s": 764442.8596446707,
+        "max_k_per_s": 1321303.193699668
+      },
+      "leading_edge": {
+        "count": 1479,
+        "finite_count": 1479,
+        "nan_count": 0,
+        "inf_count": 0,
+        "median_k_per_s": 174072.1210360701,
+        "p99_k_per_s": 592045.989562475,
+        "max_k_per_s": 722804.9472108901
+      },
+      "trailing_edge": {
+        "count": 2411,
+        "finite_count": 2411,
+        "nan_count": 0,
+        "inf_count": 0,
+        "median_k_per_s": 146123.08047301002,
+        "p99_k_per_s": 1713497.6865753492,
+        "max_k_per_s": 2272882.8905374347
+      },
+      "pressure_side": {
+        "count": 3582,
+        "finite_count": 3582,
+        "nan_count": 0,
+        "inf_count": 0,
+        "median_k_per_s": 122153.60834096136,
+        "p99_k_per_s": 569512.2007109523,
+        "max_k_per_s": 891070.4602115626
+      },
+      "suction_side": {
+        "count": 3517,
+        "finite_count": 3517,
+        "nan_count": 0,
+        "inf_count": 0,
+        "median_k_per_s": 208113.6600969485,
+        "p99_k_per_s": 1135530.3986504315,
+        "max_k_per_s": 1469008.875671316
+      }
+    },
+    "overall": {
+      "count": 18981,
+      "finite_count": 18981,
+      "nan_count": 0,
+      "inf_count": 0,
+      "median_k_per_s": 140023.27500882247,
+      "p99_k_per_s": 842668.8737753929,
+      "max_k_per_s": 2883943.463189289
+    },
+    "nonfinite_flagged": true
+  },
+  "temporal_residual_profile": [
+    {
+      "time_s": 0.0,
+      "points": 5000,
+      "residual_median_k_per_s": 74.90621417388914,
+      "residual_p99_k_per_s": 549.7891873245901,
+      "residual_max_k_per_s": 876.8918353145444,
+      "residual_nan_count": 0,
+      "residual_inf_count": 0,
+      "residual_finite_points": 5000
+    },
+    {
+      "time_s": 0.25,
+      "points": 5000,
+      "residual_median_k_per_s": 60.22557438529414,
+      "residual_p99_k_per_s": 478.3862928244104,
+      "residual_max_k_per_s": 820.9458104730097,
+      "residual_nan_count": 0,
+      "residual_inf_count": 0,
+      "residual_finite_points": 5000
+    },
+    {
+      "time_s": 0.5,
+      "points": 5000,
+      "residual_median_k_per_s": 52.12568319755063,
+      "residual_p99_k_per_s": 419.39435136147034,
+      "residual_max_k_per_s": 783.994300194147,
+      "residual_nan_count": 0,
+      "residual_inf_count": 0,
+      "residual_finite_points": 5000
+    },
+    {
+      "time_s": 0.75,
+      "points": 5000,
+      "residual_median_k_per_s": 50.45553179103683,
+      "residual_p99_k_per_s": 382.5578123894223,
+      "residual_max_k_per_s": 764.7630082378901,
+      "residual_nan_count": 0,
+      "residual_inf_count": 0,
+      "residual_finite_points": 5000
+    },
+    {
+      "time_s": 1.0,
+      "points": 5000,
+      "residual_median_k_per_s": 52.99067653790465,
+      "residual_p99_k_per_s": 371.1856613530773,
+      "residual_max_k_per_s": 761.1499216506991,
+      "residual_nan_count": 0,
+      "residual_inf_count": 0,
+      "residual_finite_points": 5000
+    }
+  ],
+  "nonfinite_flagged": true,
+  "note": "Residual slice is a PINN physics diagnostic on the axis-aligned geometry box, not a validation against measured blade temperature."
+}

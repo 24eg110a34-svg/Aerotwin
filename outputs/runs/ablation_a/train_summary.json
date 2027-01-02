@@ -1,0 +1,156 @@
+{
+  "training_config": {
+    "hidden_dim": 64,
+    "num_hidden_layers": 4,
+    "activation": "tanh",
+    "n_interior": 2048,
+    "n_initial": 512,
+    "n_boundary": 1024,
+    "near_surface_fraction": 0.0,
+    "near_surface_offset_m": 0.003,
+    "resample_every": 0,
+    "seed": 42,
+    "device": "cpu",
+    "adam_steps": 4000,
+    "adam_lr": 0.0005,
+    "lr_schedule": "none",
+    "log_every": 50,
+    "lbfgs_iterations": 300,
+    "lbfgs_lr": 0.5,
+    "lbfgs_history_size": 20,
+    "w_pde": 1.0,
+    "w_ic": 1.0,
+    "w_bc": 1.0,
+    "w_data": 0.0
+  },
+  "loss_weights": {
+    "w_pde": 1.0,
+    "w_ic": 1.0,
+    "w_bc": 1.0,
+    "w_data": 0.0
+  },
+  "pde_config": {
+    "k": 11.4,
+    "rho": 8190.0,
+    "cp": 435.0,
+    "alpha": 3.2e-06,
+    "t_initial": 300.0,
+    "t_gas": 1588.669,
+    "h_conv": 1500.0,
+    "t_final": 1.0,
+    "bounds_in": {
+      "x": [
+        248.25,
+        255.82
+      ],
+      "y": [
+        12.07,
+        15.02
+      ],
+      "z": [
+        -2.43,
+        0.49
+      ]
+    }
+  },
+  "data_reference": {
+    "available": false,
+    "reason": "WallTemperature[K] is zero at all extracted surface points; StaticTemperature[K] is gas-side fluid temperature, not solid blade temperature; no transient time column exists in the extracted data.",
+    "status": {
+      "source_file": "data/processed/hpt_surface_flow.csv",
+      "exists": true,
+      "rows": 20992,
+      "valid_wall_temperature_rows": 0,
+      "wall_temperature_min": 0.0,
+      "wall_temperature_max": 0.0,
+      "static_temperature_min": 1166.024902,
+      "static_temperature_max": 1588.298096,
+      "transient_time_available": false,
+      "ready": false
+    }
+  },
+  "adam_steps": 4000,
+  "adam_steps_completed": 4000,
+  "lbfgs_iterations_requested": 300,
+  "lbfgs_closure_calls": 305,
+  "lbfgs_status": "ran 305 closure evaluations",
+  "initial_losses": {
+    "phase": "adam",
+    "step": 1,
+    "total": 1.0004954038175493,
+    "pde_loss": 2.500755295804176e-06,
+    "ic_loss": 1.7172967775954753e-06,
+    "bc_loss": 1.000491185765476,
+    "data_loss": 0.0
+  },
+  "final_losses": {
+    "total": 0.12134046089868056,
+    "pde_loss": 0.009344116805499502,
+    "ic_loss": 0.08877115837891003,
+    "bc_loss": 0.023225185714271023,
+    "data_loss": 0.0
+  },
+  "validation_losses": {
+    "total": 0.12134046089868056,
+    "pde_loss": 0.009344116805499502,
+    "ic_loss": 0.08877115837891003,
+    "bc_loss": 0.023225185714271023,
+    "data_loss": 0.0
+  },
+  "validation": {
+    "phase": "lbfgs",
+    "step": 4305,
+    "losses": {
+      "total": 0.12134046089868056,
+      "pde_loss": 0.009344116805499502,
+      "ic_loss": 0.08877115837891003,
+      "bc_loss": 0.023225185714271023,
+      "data_loss": 0.0
+    },
+    "note": "Validation uses the last training batch after the run ends."
+  },
+  "best_total_loss": 0.06209970216777276,
+  "best_checkpoint_row": {
+    "phase": "lbfgs",
+    "step": 4305,
+    "total": 0.06209970216777276,
+    "pde_loss": 0.00840444999126923,
+    "ic_loss": 0.03573616428991734,
+    "bc_loss": 0.017959087886586195,
+    "data_loss": 0.0,
+    "elapsed_s": 3916.833149299957
+  },
+  "best_checkpoint_metadata": {
+    "path": "outputs/runs/ablation_a/best_model.pt",
+    "phase": "lbfgs",
+    "step": 4305,
+    "total": 0.06209970216777276
+  },
+  "energy_balance": {
+    "time_s": 1.0,
+    "grid_per_axis": 8,
+    "lhs_storage_rate_w": 19395.36274756707,
+    "rhs_boundary_flux_w": -7168.219061017489,
+    "relative_error": 1.3695841709336767,
+    "finite": true,
+    "domain": "axis-aligned geometry bounding box"
+  },
+  "git_commit": "03be821",
+  "wall_time_s": 3917.1636087999796,
+  "outputs": {
+    "log_csv": "outputs/runs/ablation_a/train_log.csv",
+    "plot_png": "outputs/plots/ablation_a/train_loss_curve.png",
+    "best_checkpoint": "outputs/runs/ablation_a/best_model.pt",
+    "final_checkpoint": "outputs/runs/ablation_a/final_model.pt",
+    "summary_json": "outputs/runs/ablation_a/train_summary.json"
+  },
+  "pinn_temperature_training_ready": false,
+  "limits": [
+    "No real blade wall temperature exists (WallTemperature[K] is 0.0 at all raw points); L_data stays inactive.",
+    "No transient time t exists in the raw CFD data; the time window [0, 1] s is a baseline assumption.",
+    "No solid volume mesh exists; interior and initial points are sampled in the axis-aligned geometry box.",
+    "Boundary normals are estimated per profile; hub and shroud faces are not in the processed geometry.",
+    "This run is a baseline physics-only training demonstration, not a validated thermal prediction.",
+    "The prediction range is not physically validated and can exceed T_gas because training is short and data-free."
+  ]
+}

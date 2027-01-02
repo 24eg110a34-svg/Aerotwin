@@ -1,0 +1,45 @@
+{
+  "checkpoint": "outputs/checkpoints/final_model.pt",
+  "seed": 0,
+  "sweep": [
+    {
+      "points": 5000,
+      "seed": 0,
+      "time_s": 1.0,
+      "t_min_k": -798.7671347747767,
+      "t_max_k": 2245.1192760837225,
+      "outside_range_percent": 36.94,
+      "residual_median_k_per_s": 28.969533718256983,
+      "residual_p99_k_per_s": 286.3470625999563,
+      "residual_max_k_per_s": 675.1759367458367,
+      "residual_nan_count": 0,
+      "residual_inf_count": 0
+    },
+    {
+      "points": 20000,
+      "seed": 0,
+      "time_s": 1.0,
+      "t_min_k": -1123.3329268258105,
+      "t_max_k": 2466.3042378324812,
+      "outside_range_percent": 36.925000000000004,
+      "residual_median_k_per_s": 28.197988267849208,
+      "residual_p99_k_per_s": 275.46819868579956,
+      "residual_max_k_per_s": 1038.4748093064143,
+      "residual_nan_count": 0,
+      "residual_inf_count": 0
+    },
+    {
+      "points": 50000,
+      "seed": 0,
+      "time_s": 1.0,
+      "t_min_k": -1211.3118685204715,
+      "t_max_k": 2571.2731640276047,
+      "outside_range_percent": 36.724000000000004,
+      "residual_median_k_per_s": 28.93486795877593,
+      "residual_p99_k_per_s": 274.07005068795183,
+      "residual_max_k_per_s": 931.3915272989395,
+      "residual_nan_count": 0,
+      "residual_inf_count": 0
+    }
+  ]
+}

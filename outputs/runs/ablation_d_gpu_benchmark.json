@@ -1,0 +1,7 @@
+{
+  "ablation": "d",
+  "cuda_available": false,
+  "torch_version": "2.16.0+cpu",
+  "note": "GPU benchmark recorded only when a CUDA PyTorch build is installed.",
+  "status": "skipped: CUDA is not available in this PyTorch build"
+}

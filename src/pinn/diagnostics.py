@@ -29,10 +29,12 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
 
 from src.pinn.export_surface import DEFAULT_CHECKPOINT, _load_model, _relative_path
-from src.pinn.physics import HeatPDEConfig, heat_residual
+from src.pinn.physics import HeatPDEConfig, INCH_TO_M, heat_residual
+from src.pinn.samplers import GEOMETRY_CSV, load_blade_surface
 
 ROOT = Path(__file__).resolve().parents[2]
 LOG_CSV = ROOT / "outputs" / "logs" / "train_log.csv"
@@ -289,6 +291,147 @@ def residual_probe(
     }
 
 
+def _residual_stats(values: np.ndarray) -> dict:
+    finite = values[np.isfinite(values)]
+    nan_count = int(np.isnan(values).sum())
+    inf_count = int(np.isinf(values).sum())
+    if finite.size == 0:
+        return {
+            "count": int(values.size),
+            "finite_count": 0,
+            "nan_count": nan_count,
+            "inf_count": inf_count,
+            "median_k_per_s": float("nan"),
+            "p99_k_per_s": float("nan"),
+            "max_k_per_s": float("nan"),
+        }
+    return {
+        "count": int(values.size),
+        "finite_count": int(finite.size),
+        "nan_count": nan_count,
+        "inf_count": inf_count,
+        "median_k_per_s": float(np.median(finite)),
+        "p99_k_per_s": float(np.percentile(finite, 99.0)),
+        "max_k_per_s": float(finite.max()),
+    }
+
+
+def boundary_zone_residuals(
+    checkpoint_path: Path = DEFAULT_CHECKPOINT,
+    time_s: float | None = None,
+    chunk_size: int = 4096,
+) -> dict:
+    model, checkpoint = _load_model(checkpoint_path)
+    config = HeatPDEConfig(**dict(checkpoint["pde_config"]))
+    time_value = float(config.t_final if time_s is None else time_s)
+    points, normals, _ = load_blade_surface()
+    frame = pd.read_csv(GEOMETRY_CSV)
+    radius = np.sqrt(points[:, 1] ** 2 + points[:, 2] ** 2)
+    r_min = float(radius.min())
+    r_max = float(radius.max())
+    span = max(r_max - r_min, 1e-12)
+    zones = np.empty(len(points), dtype=object)
+    cursor = 0
+    for _, group in frame.groupby(["stage", "component", "profile"], sort=True):
+        count = len(group)
+        x_m = group["x"].to_numpy(dtype=float) * INCH_TO_M
+        s_m = group["rtheta"].to_numpy(dtype=float) * INCH_TO_M
+        u = (x_m - x_m.min()) / max(float(x_m.max() - x_m.min()), 1e-12)
+        if count >= 3:
+            coefficients = np.polyfit(x_m, s_m, 2)
+            camber = np.polyval(coefficients, x_m)
+        else:
+            camber = np.full(count, float(s_m.mean()))
+        side = s_m - camber
+        local_r = radius[cursor : cursor + count]
+        local_zones = np.where(
+            local_r <= r_min + 0.12 * span,
+            "root_platform",
+            np.where(
+                local_r >= r_max - 0.12 * span,
+                "tip",
+                np.where(
+                    u < 0.15,
+                    "leading_edge",
+                    np.where(
+                        u > 0.85,
+                        "trailing_edge",
+                        np.where(side >= 0.0, "pressure_side", "suction_side"),
+                    ),
+                ),
+            ),
+        )
+        zones[cursor : cursor + count] = local_zones
+        cursor += count
+    model.eval()
+    residual_values = np.empty(len(points), dtype=float)
+    with torch.enable_grad():
+        for start in range(0, len(points), chunk_size):
+            stop = min(len(points), start + chunk_size)
+            xyz = torch.as_tensor(points[start:stop], dtype=torch.float64)
+            n = torch.as_tensor(normals[start:stop], dtype=torch.float64)
+            x = xyz[:, 0:1].clone().requires_grad_(True)
+            y = xyz[:, 1:2].clone().requires_grad_(True)
+            z = xyz[:, 2:3].clone().requires_grad_(True)
+            t = torch.full_like(x, time_value).requires_grad_(True)
+            temp = model(x, y, z, t)
+            ones = torch.ones_like(temp)
+            temp_x = torch.autograd.grad(temp, x, ones, retain_graph=True)[0]
+            temp_y = torch.autograd.grad(temp, y, ones, retain_graph=True)[0]
+            temp_z = torch.autograd.grad(temp, z, ones, retain_graph=True)[0]
+            dT_dn = temp_x * n[:, 0:1] + temp_y * n[:, 1:2] + temp_z * n[:, 2:3]
+            residual = -config.k * dT_dn - config.h_conv * (temp - config.t_gas)
+            residual_values[start:stop] = (
+                residual.detach().abs().cpu().numpy().reshape(-1)
+            )
+    result = {}
+    for zone in (
+        "tip",
+        "root_platform",
+        "leading_edge",
+        "trailing_edge",
+        "pressure_side",
+        "suction_side",
+    ):
+        result[zone] = _residual_stats(residual_values[zones == zone])
+    return {
+        "time_s": time_value,
+        "points": int(len(points)),
+        "zones": result,
+        "overall": _residual_stats(residual_values),
+        "nonfinite_flagged": True,
+    }
+
+
+def temporal_residual_profile(
+    checkpoint_path: Path = DEFAULT_CHECKPOINT,
+    times: tuple[float, ...] = (0.0, 0.25, 0.5, 0.75, 1.0),
+    n_points: int = 5000,
+    seed: int = 0,
+) -> list[dict]:
+    rows = []
+    for time_value in times:
+        probe = residual_probe(
+            checkpoint_path=checkpoint_path,
+            n_points=n_points,
+            time_s=float(time_value),
+            seed=seed,
+        )
+        rows.append(
+            {
+                "time_s": float(time_value),
+                "points": int(probe["points"]),
+                "residual_median_k_per_s": probe["residual_median_k_per_s"],
+                "residual_p99_k_per_s": probe["residual_p99_k_per_s"],
+                "residual_max_k_per_s": probe["residual_max_k_per_s"],
+                "residual_nan_count": probe["residual_nan_count"],
+                "residual_inf_count": probe["residual_inf_count"],
+                "residual_finite_points": probe["residual_finite_points"],
+            }
+        )
+    return rows
+
+
 def generate_diagnostics(
     checkpoint_path: Path = DEFAULT_CHECKPOINT,
     log_csv: Path = LOG_CSV,
@@ -314,11 +457,26 @@ def generate_diagnostics(
         time_s=time_s,
         seed=probe_seed,
     )
+    zones = boundary_zone_residuals(
+        checkpoint_path=checkpoint_path,
+        time_s=time_s,
+    )
+    temporal = temporal_residual_profile(
+        checkpoint_path=checkpoint_path,
+        times=tuple(
+            float(t)
+            for t in np.linspace(0.0, float(HeatPDEConfig().t_final), 5)
+        ),
+        n_points=5000,
+        seed=probe_seed,
+    )
     summary = {
         "checkpoint": _relative_path(checkpoint_path),
         "residual_slice": residual,
         "loss_components": losses,
         "probe": probe,
+        "boundary_zones": zones,
+        "temporal_residual_profile": temporal,
         "nonfinite_flagged": True,
         "note": (
             "Residual slice is a PINN physics diagnostic on the axis-aligned "
@@ -336,6 +494,8 @@ def generate_diagnostics(
         f"median={residual['median_residual_k_per_s']:.3f} K/s at t={residual['time_s']:.2f} s, "
         f"non-finite nan={residual['nonfinite_nan_count']} inf={residual['nonfinite_inf_count']}"
     )
+    print("boundary zones |r| median [K/s]:", {k: round(v["median_k_per_s"], 3) if np.isfinite(v["median_k_per_s"]) else "nan" for k, v in zones["zones"].items()})
+    print("temporal |r| median [K/s]:", {row["time_s"]: round(row["residual_median_k_per_s"], 3) if np.isfinite(row["residual_median_k_per_s"]) else "nan" for row in temporal})
     print(
         f"probe ({probe['points']} points, t={probe['time_s']:.2f} s): "
         f"T_hat={probe['t_min_k']:.2f}..{probe['t_max_k']:.2f} K, "

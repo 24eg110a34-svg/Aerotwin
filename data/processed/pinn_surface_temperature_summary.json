@@ -1,14 +1,58 @@
 {
   "checkpoint": "outputs/checkpoints/final_model.pt",
+  "git_commit": "03be821",
+  "seed": 42,
+  "t_final": 1.0,
+  "normalization": {
+    "inputs": {
+      "columns": [
+        "x_m",
+        "y_m",
+        "z_m",
+        "t_s"
+      ],
+      "center": [
+        6.401689052581787,
+        0.34404298663139343,
+        -0.02463800087571144,
+        0.5
+      ],
+      "half_range": [
+        0.09613899886608124,
+        0.03746499866247177,
+        0.03708399832248688,
+        0.5
+      ],
+      "formula": "(coords - center) / half_range"
+    },
+    "output": {
+      "units": "K",
+      "t_ref_k": 300.0,
+      "t_scale_k": 1288.6689453125,
+      "formula": "T_hat = t_ref_k + t_scale_k * raw"
+    },
+    "persisted_in": "model_state_dict buffers center, half_range, t_ref, t_scale"
+  },
+  "checkpoint_training": {
+    "phase": "lbfgs",
+    "step": 4305,
+    "losses": {
+      "L_pde": 0.003420713159846658,
+      "L_ic": 0.05799371967055793,
+      "L_bc": 0.02707704511458927,
+      "L_data": 0.0,
+      "total": 0.08863580802708586
+    }
+  },
   "time_s": 1.0,
   "time_note": "t_final is a baseline time window from HeatPDEConfig; no measured transient time exists in the raw data.",
   "processed_csv": "data/processed/pinn_surface_temperature.csv",
   "viewer_heatmap_json": "viewer/public/pinn_surface_heatmap.json",
   "surface_points": 18981,
   "temperature_k": {
-    "min": 886.1543167975727,
-    "max": 1775.599525168756,
-    "mean": 1380.3429213571821,
+    "min": -40.58517505520814,
+    "max": 1754.9094041382498,
+    "mean": 1074.3103824204657,
     "units": "K"
   },
   "viewer_mesh": {
@@ -17,9 +61,9 @@
     "viewer_base_scale": 0.88,
     "vertices": 19000,
     "triangles": 30000,
-    "min_temperature_k": 679.6412435345521,
-    "max_temperature_k": 1941.265897808824,
-    "mean_temperature_k": 1380.3941161967598,
+    "min_temperature_k": -58.995393081118266,
+    "max_temperature_k": 1888.5365107164268,
+    "mean_temperature_k": 1074.3573260853789,
     "data_limited": true,
     "prediction_validated": false,
     "note": "PINN prediction from physics, initial condition, and blade-surface convection BC only. The data loss is inactive because real blade wall temperature and transient time are missing. Not measured data. Not validated; values can exceed T_gas. Time frames are baseline samples in [0, t_final]; t_final is an assumption, not measured time.",
@@ -27,8 +71,8 @@
     "time_start_s": 0.0,
     "time_end_s": 1.0,
     "time_frames": 9,
-    "slice_min_temperature_k": 886.1543504950977,
-    "slice_max_temperature_k": 1775.5986586060933,
+    "slice_min_temperature_k": -40.58318828644855,
+    "slice_max_temperature_k": 1754.9085385825538,
     "checkpoint": "outputs/checkpoints/final_model.pt"
   },
   "viewer_time_range_s": [
@@ -37,8 +81,8 @@
   ],
   "viewer_time_frames": 9,
   "viewer_temperature_k": {
-    "min": 679.6412435345521,
-    "max": 1941.265897808824,
+    "min": -58.995393081118266,
+    "max": 1888.5365107164268,
     "units": "K"
   },
   "pinn_temperature_training_ready": false,

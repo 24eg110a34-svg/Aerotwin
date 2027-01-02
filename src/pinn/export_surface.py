@@ -302,6 +302,11 @@ def export_surface(
 
     summary = {
         "checkpoint": _relative_path(checkpoint_path),
+        "git_commit": checkpoint.get("git_commit"),
+        "seed": checkpoint.get("seed"),
+        "t_final": float(pde_config.t_final),
+        "normalization": checkpoint.get("normalization"),
+        "checkpoint_training": checkpoint.get("training"),
         "time_s": time_value,
         "time_note": (
             "t_final is a baseline time window from HeatPDEConfig; no measured "
